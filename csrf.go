@@ -173,13 +173,6 @@ func (a *App) checkCSRF(c *Ctx) error {
 	names := a.cfg.CSRF.names()
 	name := names.cookieFor(c.isSecure())
 	ck, err := c.r.Cookie(name)
-	if err == http.ErrNoCookie && name != names.Cookie {
-		// Transition for 0.164 only: a form opened before the deploy has a
-		// token for the bare cookie and no __Host- one yet. Any page served
-		// since mints the __Host- cookie, and from then on this is not read.
-		// Removed in 0.165.0.
-		ck, err = c.r.Cookie(names.Cookie)
-	}
 	if err != nil || ck.Value == "" {
 		a.securityEvent(c, "csrf", http.StatusForbidden)
 		return &HTTPError{Code: http.StatusForbidden, Message: "missing CSRF cookie"}

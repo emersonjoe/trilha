@@ -3,6 +3,18 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); semantic
 versioning. This file is written in English only.
 
+## 0.165.0 — 2026-12-16
+
+The bare CSRF cookie is no longer read over HTTPS (spec 187, #324).
+
+### Removed
+
+- **Over HTTPS, `trilha_csrf` without the prefix is not read.** 0.164.0 kept it for a request
+  with no `__Host-trilha_csrf` yet, so a form opened before the deploy would not answer 403.
+  That window also left a visitor who had loaded no page since the deploy as exposed to a
+  planted value as before. A request carrying only the bare cookie now answers 403; the form
+  has to be loaded again. Over plain HTTP, and under a cookie name you set, nothing changes.
+
 ## 0.164.1 — 2026-11-01
 
 `trilha dev` stays on this machine by default (spec 186, #318).

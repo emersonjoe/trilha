@@ -151,9 +151,9 @@ Over HTTPS — TLS on the app, or `X-Forwarded-Proto: https` from a trusted prox
 cookie is `trilha.CSRFHostCookie` (`__Host-trilha_csrf`), sent `Secure`, with `Path=/` and no
 `Domain`. The prefix is what keeps a sibling subdomain from planting a value it knows: the
 browser refuses that name from anywhere but this host over HTTPS. A bare `trilha_csrf` never
-becomes the secret of a page served over HTTPS. In 0.164 only, a request with no `__Host-`
-cookie yet is still checked against the bare one, so a form opened before the deploy does not
-answer 403; from 0.165.0 the bare name is not read over HTTPS. A name you set yourself is
+becomes the secret of a page served over HTTPS, and since 0.165.0 it is not read there at all:
+a request carrying only the bare cookie answers 403, and a form opened before the 0.164
+deploy has to be loaded again. A name you set yourself is
 kept as written: put `__Host-` in it to get the same protection.
 
 ```go

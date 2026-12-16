@@ -150,9 +150,9 @@ Em HTTPS (TLS no próprio app, ou `X-Forwarded-Proto: https` de um proxy confiá
 padrão é `trilha.CSRFHostCookie` (`__Host-trilha_csrf`), enviado com `Secure`, `Path=/` e sem
 `Domain`. O prefixo é o que impede um subdomínio irmão de plantar um valor que ele conhece:
 o navegador só aceita esse nome vindo deste host, em HTTPS. Um `trilha_csrf` sem prefixo
-nunca vira o segredo de uma página servida em HTTPS. Só na 0.164, uma requisição que ainda
-não tem o cookie `__Host-` é conferida contra o antigo, para que um formulário aberto antes do
-deploy não responda 403; a partir da 0.165.0 o nome sem prefixo não é lido em HTTPS. Um nome
+nunca vira o segredo de uma página servida em HTTPS e, desde a 0.165.0, nem é lido lá: uma
+requisição que traz só o cookie sem prefixo responde 403, e um formulário aberto antes do
+deploy da 0.164 precisa ser carregado de novo. Um nome
 que você definiu fica como está escrito: coloque `__Host-` nele para ter a mesma proteção.
 
 ```go

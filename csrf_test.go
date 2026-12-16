@@ -254,15 +254,18 @@ func TestCSRFPlantedCookieIsNotAdoptedOverHTTPS(t *testing.T) {
 	}
 }
 
-// The transition: a form opened before the deploy carries a token for the
-// old cookie, and the browser has no __Host- cookie yet. It still passes in
-// this minor version, so a deploy does not turn open forms into 403s.
-func TestCSRFFormOpenedBeforeTheDeployStillPasses(t *testing.T) {
+// Since 0.165.0 the bare cookie is not read over HTTPS at all: a request
+// carrying only trilha_csrf is the shape of a planted value, and answers 403.
+func TestCSRFBareCookieRefusedOverHTTPS(t *testing.T) {
 	a := csrfApp(false)
 	tok := "abcdefghijklmnopqrstuvwxyz0123456789ABCDEF"
 	form := map[string]string{"Content-Type": "application/x-www-form-urlencoded", "Cookie": CSRFCookie + "=" + tok}
-	if rec := get(t, a, "POST", "https://example.com/form", "q=1&_csrf="+tok, form); rec.Code != 200 {
-		t.Fatalf("transition: %d %s", rec.Code, rec.Body.String())
+	if rec := get(t, a, "POST", "https://example.com/form", "q=1&_csrf="+tok, form); rec.Code != http.StatusForbidden {
+		t.Fatalf("bare cookie over HTTPS: %d %s", rec.Code, rec.Body.String())
+	}
+	// Over plain HTTP the bare name is still the cookie.
+	if rec := get(t, a, "POST", "http://example.com/form", "q=1&_csrf="+tok, form); rec.Code != 200 {
+		t.Fatalf("bare cookie over HTTP: %d", rec.Code)
 	}
 }
 
