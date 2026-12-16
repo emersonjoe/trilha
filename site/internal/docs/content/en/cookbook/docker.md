@@ -10,7 +10,7 @@ leave out.
 ## The Dockerfile
 
 ```dockerfile
-FROM golang:1.22 AS build
+FROM golang:1.26 AS build
 WORKDIR /src
 # Dependencies first: this layer is cached until go.mod changes.
 COPY go.mod go.sum ./
@@ -28,6 +28,11 @@ EXPOSE 3000
 USER nonroot
 ENTRYPOINT ["/app"]
 ```
+
+The `go` line in `go.mod` is the oldest language version your code accepts, not the toolchain
+that compiles it: the build stage uses a supported Go release (1.26 above), so it carries the
+standard-library security fixes, while `go 1.22` in `go.mod` keeps working. Keep the image
+tag on a release Go still patches, and move it when that one is retired.
 
 Two lines carry the weight. `CGO_ENABLED=0` makes a static binary, which is what lets the
 second stage be `distroless/static` — no shell, no package manager, nothing to exploit that

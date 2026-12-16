@@ -1,3 +1,4 @@
+/* trilha ui a499624ae2ec6df4 */
 /* Kit ui do Trilha — componentes. Atualizado por `trilha ui`; o tema fica em ui.theme.css.
    Consome só as variáveis do tema; classes têm prefixo ui-. */
 :root {
@@ -19,8 +20,10 @@
 .ui-body *, .ui-body *::before, .ui-body *::after { box-sizing: border-box; }
 /* Links inherit the text colour — except the ones that are buttons, whose
    colour is the button's: ui.Assistant's launcher is an <a>, and inheriting
-   here painted its label with the page's ink over the primary background. */
-.ui-body a:not(.ui-btn) { color: inherit; }
+   here painted its label with the page's ink over the primary background.
+   :where() takes the specificity to zero: a reset, so any colour the app gives
+   a link with a class of its own wins, whatever the order of the sheets (#327). */
+:where(.ui-body a:not(.ui-btn)) { color: inherit; }
 .ui-container { width: 100%; max-width: 72rem; margin: 0 auto; padding: 0 1rem; }
 .ui-stack { display: flex; flex-direction: column; gap: 1rem; }
 .ui-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }

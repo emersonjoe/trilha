@@ -11,7 +11,7 @@ progressivo, seguro por padrão, um binário no fim*. O risco de qualquer roadma
 lista de features do Next.js; o critério de aceitação de cada item abaixo é **resolver um
 problema real de quem escreve o app**, não empatar uma tabela comparativa.
 
-## Onde o Trilha está (dezembro de 2026, v0.165.0)
+## Onde o Trilha está (dezembro de 2026, v0.166.0)
 
 > Esta linha é conferida pelo `scripts/release.sh`: uma release cuja versão não aparece no
 > título acima é recusada antes de escrever qualquer coisa. Foi assim que a seção parou de
@@ -414,6 +414,26 @@ antigo nunca vira o segredo da página; a leitura do nome antigo, mantida para f
 abertos antes do deploy, saiu na 0.165.0 (spec 187, #324). Na 0.164.1, o `trilha dev` passa a escutar
 em `127.0.0.1` por padrão, com `--addr :3000` para abrir para a rede e aviso do que fica
 exposto (spec 186, #318).
+
+### Fase 12 — Mercado, dezembro de 2026
+
+Revisão de stack, segurança e atualizações de todos os repositórios da Trilha, cruzada com o
+que o mercado entregou em 2026; o detalhe e as evidências estão em
+[`specs/roadmap-mercado-2026-12.md`](specs/roadmap-mercado-2026-12.md). O bloco A é mecânico e
+cabe numa sessão por item; o bloco B pede uma spec cada.
+
+153. **Bloco A — agora**: o Go do portão de segurança na 1.26.12 e as versões paradas
+publicadas (0.163.0 a 0.164.1); o `trilha_csrf` sem prefixo deixa de ser lido em HTTPS (0.165.0,
+#324); manutenção de dezembro (Dependabot em todos os módulos, CI também em Go 1.26 e 1.27,
+receita de Docker sem `golang:1.22`, dependências dos módulos opcionais, `:where()` no `ui.css`,
+#327); a causa da recusa do `Callback` do OIDC chega ao app (#323). Nos outros repositórios:
+`trilha-cloud`, `trilha-runner` e `trilha-spec` na última tag do `trilha` e com Dependabot.
+154. **Bloco B — desenho**: saída de rede negada por padrão no sandbox do `trilha-runner`; MCP
+`2026-07-28` no `ai/mcp` e no `trilha mcp`; subir o piso para Go 1.26 (**decisão do dono**, muda o
+princípio III), com `os.Root` e `Sec-Fetch-Site` antes do token no CSRF; documentação versionada
+no binário e MCP de desenvolvimento; cadeia de suprimento no `trilha new` (SBOM, tag assinada,
+Actions por SHA); `SECURITY-MODEL.md` mapeado ao OWASP Top 10:2025 e ao Agentic Top 10.
+155. **Bloco C — observar**: A2A 1.0, `encoding/json/v2`, htmx 4 e Datastar, `trilha-app`.
 
 ## O que não vamos fazer, e por quê
 

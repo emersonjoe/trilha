@@ -44,7 +44,7 @@ The binary is static (`CGO_ENABLED=0`), embeds `public/` and needs neither the C
 file next to it. A `Dockerfile` fits in four lines:
 
 ```text
-FROM golang:1.25 AS build
+FROM golang:1.26 AS build
 WORKDIR /src
 COPY . .
 RUN go run github.com/emersonjoe/trilha/cmd/trilha@latest build -o /app

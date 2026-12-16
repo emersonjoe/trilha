@@ -10,7 +10,7 @@ interessante seja o que você tira dela.
 ## O Dockerfile
 
 ```dockerfile
-FROM golang:1.22 AS build
+FROM golang:1.26 AS build
 WORKDIR /src
 # Dependências primeiro: esta camada fica em cache até o go.mod mudar.
 COPY go.mod go.sum ./
@@ -28,6 +28,12 @@ EXPOSE 3000
 USER nonroot
 ENTRYPOINT ["/app"]
 ```
+
+A linha `go` do `go.mod` é a versão mais antiga da linguagem que o seu código aceita, não o
+toolchain que compila: o estágio de build usa uma versão suportada do Go (1.26 acima), que
+traz as correções de segurança da biblioteca padrão, e o `go 1.22` do `go.mod` continua
+valendo. Mantenha a tag da imagem numa versão que o Go ainda corrige e troque quando ela for
+aposentada.
 
 Duas linhas carregam o peso. `CGO_ENABLED=0` faz um binário estático, que é o que permite o
 segundo estágio ser `distroless/static` — sem shell, sem gerenciador de pacotes, nada para

@@ -3,6 +3,34 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); semantic
 versioning. This file is written in English only.
 
+## 0.166.0 — 2026-12-16
+
+December maintenance: every module under Dependabot, the CI on the Go releases that still get
+fixes, and the kit's link reset stops overriding the app (spec 188, #327).
+
+### Fixed
+
+- **The kit's base rule for links has specificity zero** (#327). `.ui-body a:not(.ui-btn)`
+  weighed (0,2,1), so it beat any colour an app gave a link with one or two classes —
+  `.chip.is-active { color: … }` — whatever the order of the sheets, and an active chip came
+  out in the colour of its own background. It is now `:where(.ui-body a:not(.ui-btn))`: a
+  reset the app overrides, with `ui-btn` still left out. A visible consequence: the kit's own
+  link rules of one class (`.ui-nav a`, `.ui-md a`) now apply instead of being flattened to the
+  page's ink.
+
+### Changed
+
+- **CI also runs the root module on Go 1.26 and 1.27**, next to the 1.22 floor job and 1.25;
+  the auxiliary jobs (Windows, UI, SQL, security, fuzz, bench, pages) moved from 1.25 to 1.26.
+  The `go` directive of the root module and of the scaffold stays at 1.22: raising the floor is
+  a decision of its own.
+- **The Docker recipe builds on `golang:1.26`** instead of `golang:1.22`, and says the `go`
+  line of `go.mod` is the language floor, not the toolchain that compiles.
+- **Dependabot watches `otel/` (weekly), `sqltest/`, `uitest/` and `bench/`** besides the root
+  module and the Actions. The `otel/` advisories of 0.163.0 came from a module it never looked at.
+- **`sqltest/` runs on `modernc.org/sqlite` 1.64.0** (from 1.34.5), which puts that module on
+  Go 1.26; **`uitest/` on playwright-go 0.6401.0**. Neither reaches the framework or an app.
+
 ## 0.165.0 — 2026-12-16
 
 The bare CSRF cookie is no longer read over HTTPS (spec 187, #324).

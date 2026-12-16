@@ -8,3 +8,19 @@ updates:
     directory: /
     schedule:
       interval: monthly
+  - package-ecosystem: gomod
+    directory: /otel
+    schedule:
+      interval: weekly
+  - package-ecosystem: gomod
+    directory: /sqltest
+    schedule:
+      interval: monthly
+  - package-ecosystem: gomod
+    directory: /uitest
+    schedule:
+      interval: monthly
+  - package-ecosystem: gomod
+    directory: /bench
+    schedule:
+      interval: monthly

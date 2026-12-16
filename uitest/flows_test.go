@@ -276,3 +276,20 @@ func TestUIComboboxLoadsOnDemand(t *testing.T) {
 		s.WaitJS("the text shows the choice", `document.getElementById("cidade").value === "Porto Alegre"`)
 	})
 }
+
+// The kit's base rule for links is a reset, not a decision: an app that
+// colours a link with one or two classes of its own wins over it, with no
+// need to repeat the kit's prefix to tie the specificity (#327).
+func TestUIAppLinkColourBeatsTheKitBase(t *testing.T) {
+	run(t, func(s *uitest.Session) {
+		s.Navigate("/fluxos/chip")
+		s.WaitVisible("#chip")
+		s.Eval(`(() => {
+			const sheet = new CSSStyleSheet();
+			sheet.replaceSync(".chip.is-active { color: rgb(1, 2, 3); }");
+			document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+		})()`, nil)
+		s.WaitJS("the app's colour reached the link",
+			`getComputedStyle(document.getElementById("chip")).color === "rgb(1, 2, 3)"`)
+	})
+}

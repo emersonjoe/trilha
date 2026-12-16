@@ -29,7 +29,7 @@ tira de alguém o que ele veio fazer.
 |---|---|---|
 | Entrar e sair | ninguém entra, ou entra quem não devia | `TestUILoginFlow`, `TestUIAdminDefaultDeny` |
 | Preencher e salvar um formulário | dado perdido, gravado duas vezes, ou erro sem saber onde | `TestUIAsyncForm422Focus`, `TestUIBillingScreens`, `TestUINotifyPreferences`, `TestUISwapPostOnce`, `TestUISwapFollowsRedirect`, `TestUISwapRedirectReload`, `TestUISwapFollowFallsBack`, `TestUIRegionFormsNavigate`, `TestUIRegionForm422`, `TestUIComboboxLoadsOnDemand` |
-| Navegar e listar | a tela mostra outra coisa que a barra de endereço; a página chega morta ou muda | `TestUIFragmentSwap`, `TestUIPaginationKeyboard`, `TestUIClientNavFocus`, `TestUIClientNavRunsRegionScripts`, `TestUIBeforeSwapEvent`, `TestUIClientNavAnnounces`, `TestUIClientNavFocusRegion`, `TestUISwapNewestClickWins`, `TestUIRegionLinkRedirect`, `TestUIServerDeclaresURL`, `TestUIPrefetchOnIntent`, `TestUIPrefetchNeedsIntent`, `TestUIPrefetchExpires`, `TestUIPrefetchSaveData`, `TestUIPrefetchRedirectNotKept` |
+| Navegar e listar | a tela mostra outra coisa que a barra de endereço; a página chega morta ou muda | `TestUIFragmentSwap`, `TestUIPaginationKeyboard`, `TestUIClientNavFocus`, `TestUIClientNavRunsRegionScripts`, `TestUIBeforeSwapEvent`, `TestUIClientNavAnnounces`, `TestUIClientNavFocusRegion`, `TestUISwapNewestClickWins`, `TestUIRegionLinkRedirect`, `TestUIServerDeclaresURL`, `TestUIPrefetchOnIntent`, `TestUIPrefetchNeedsIntent`, `TestUIPrefetchExpires`, `TestUIPrefetchSaveData`, `TestUIPrefetchRedirectNotKept`, `TestUIAppLinkColourBeatsTheKitBase` |
 | Enviar arquivo | arquivo perdido sem aviso | `TestUIUploadProgress`, `TestUIUploadFollowsRedirect` |
 | Interação rica | componente morto na tela; painel que perde o lugar na lista | `TestUIIslandHydrates`, `TestUIPollKeepsUnchangedFragment`, `TestUIIslandImportIsVersioned`, `TestUIIslandPostRedirects`, `TestUITooltipKeyboard`, `TestUISheetOpensOnDemand`, `TestUISheetSurvivesNavigation`, `TestUISheetEscapeRestoresFocus`, `TestUISheetOnPhone`, `TestUIDialogLoadsOnDemand`, `TestUIChatStreamsWithoutLayoutPerToken`, `TestUIIslandsShareOneObserver` |
 | Segurança percebida | script injetado roda; segredo vaza | `TestUISecurityEveryScreen`, `TestUISecretNeverInHTML` |
@@ -379,3 +379,11 @@ tira de alguém o que ele veio fazer.
 - **Dados**: a letra "p".
 - **Passos**: abrir `/fluxos/dica`; abrir `/fluxos/combo`; digitar "p" no campo; seta para baixo; Enter.
 - **Resultado esperado**: `/fluxos/dica` não baixou `ui.combo.js`; `/fluxos/combo` baixou `ui.combo.js?v=…`; a lista abre, o valor escondido fica `poa` e o campo mostra "Porto Alegre".
+
+### TestUIAppLinkColourBeatsTheKitBase — A cor que o app dá a um link vale (#327)
+
+- **Jornada**: usar a navegação do app (abas, chips de idioma). **Risco**: o kit descarta em silêncio a cor declarada pelo app e o link fica ilegível (texto na cor do fundo do chip ativo).
+- **Pré-condições**: `/fluxos/chip` com `<a class="chip is-active">` sob a base do kit, sem CSS próprio do app.
+- **Dados**: uma folha do app, carregada depois do kit, com `.chip.is-active { color: rgb(1, 2, 3) }`.
+- **Passos**: abrir a página; adotar a folha do app; ler a cor computada do link.
+- **Resultado esperado**: a cor do link é `rgb(1, 2, 3)`; a regra base do kit tem especificidade zero.
