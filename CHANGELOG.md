@@ -14,6 +14,8 @@ The optional `otel` module drops its known vulnerabilities (spec 184, #321).
   reachable HTTP/2 advisories), `x/text` and `x/sys`. `sqltest/` moves `x/sys` to 0.44.0.
 - **`make security` scans `otel/` too.** `govulncheck ./...` at the root never entered the
   nested module, which is how these went unnoticed.
+- **The security gate runs on Go 1.26.12** instead of 1.26.10: six standard-library advisories
+  (GO-2026-7052, 7051, 7049, 7039, 7037, 6859) were fixed there and made `make security` fail.
 
 ### Changed
 
