@@ -100,10 +100,17 @@ func localPath(url string) bool {
 }
 
 // HTTPError carries an HTTP status and a message safe to show to the client.
+// Err, when set, is the cause behind it: it is for the app and its logs —
+// reached with errors.Unwrap or errors.As — and is never sent to the client,
+// nor part of Error().
 type HTTPError struct {
 	Code    int
 	Message string
+	Err     error
 }
+
+// Unwrap returns the cause the app can inspect; the client never sees it.
+func (e *HTTPError) Unwrap() error { return e.Err }
 
 func (e *HTTPError) Error() string {
 	if e.Message == "" {

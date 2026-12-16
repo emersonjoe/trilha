@@ -94,6 +94,10 @@ return c.Redirect("/events/" + ev.Slug)
 Errors from `c.BindJSON` and `c.FormErr` are already `HTTPError` (400 or 413): just return
 them.
 
+`HTTPError` also has an `Err` field: the cause behind the status. `Message` is what the client
+reads; `Err` is for you — `errors.Unwrap`, `errors.Is` and `errors.As` reach it from `error.go`
+or a middleware, and it is never sent to the client nor part of `Error()`.
+
 ## Problem
 
 API errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details, sent as

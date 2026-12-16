@@ -149,7 +149,7 @@ Duas coisas que ele faz de propósito:
 ```go
 func New(p *Provider, o Options) *Auth      // não faz rede
 func (a *Auth) Start(c *trilha.Ctx) error   // → provedor (PKCE, state, nonce)
-func (a *Auth) Callback(c *trilha.Ctx) error // valida o retorno e cria a sessão
+func (a *Auth) Callback(c *trilha.Ctx) error // valida o retorno e cria a sessão; a recusa é um 401 cuja causa está em errors.Unwrap
 func (a *Auth) Logout(c *trilha.Ctx) error   // apaga a sessão; RP-Initiated Logout quando existe
 func (a *Auth) Require() trilha.MiddlewareFunc
 func (a *Auth) RequireRole(roles ...string) trilha.MiddlewareFunc
@@ -165,6 +165,22 @@ func (a *Auth) Update(c *trilha.Ctx, fn func(*User)) error // muda a sessão que
 func Sessions(o Options) *Auth               // o mesmo tipo, sem provedor
 func (a *Auth) Login(c *trilha.Ctx, u *User) error // sessão para quem o app autenticou
 func (a *Auth) RequireFunc(pred func(*User, *trilha.Ctx) bool) trilha.MiddlewareFunc
+```
+
+### Por que o login foi recusado
+
+Toda recusa do `Callback` — state ou PKCE errado, um código que o provedor rejeita
+(`redirect_uri_mismatch`), assinatura inválida do ID token, `access_denied` — responde ao
+navegador o mesmo 401 "could not authenticate", e nada do que o provedor disse chega à tela. A
+causa vai no erro: `errors.Unwrap` no `*trilha.HTTPError` que o seu `error.go` ou um middleware
+recebe a entrega, para registrar, auditar ou escolher uma mensagem sua — sem precisar de um
+transporte em `Provider.HTTPClient`.
+
+```go
+var he *trilha.HTTPError
+if errors.As(err, &he) && he.Err != nil {
+    slog.Warn("login refused", "cause", he.Err) // interno: não imprima na página
+}
 ```
 
 `Require` responde **302** para o login quando a requisição é uma navegação (Accept com

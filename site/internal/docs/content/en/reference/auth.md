@@ -150,7 +150,7 @@ Two things it does on purpose:
 ```go
 func New(p *Provider, o Options) *Auth      // no network
 func (a *Auth) Start(c *trilha.Ctx) error   // → provider (PKCE, state, nonce)
-func (a *Auth) Callback(c *trilha.Ctx) error // validates the callback and creates the session
+func (a *Auth) Callback(c *trilha.Ctx) error // validates the callback and creates the session; a refusal is a 401 whose cause is in errors.Unwrap
 func (a *Auth) Logout(c *trilha.Ctx) error   // deletes the session; RP-Initiated Logout when available
 func (a *Auth) Require() trilha.MiddlewareFunc
 func (a *Auth) RequireRole(roles ...string) trilha.MiddlewareFunc
@@ -166,6 +166,22 @@ func (a *Auth) Update(c *trilha.Ctx, fn func(*User)) error // changes the sessio
 func Sessions(o Options) *Auth               // the same type, without a provider
 func (a *Auth) Login(c *trilha.Ctx, u *User) error // session for a user the app authenticated
 func (a *Auth) RequireFunc(pred func(*User, *trilha.Ctx) bool) trilha.MiddlewareFunc
+```
+
+### Why a login was refused
+
+Every refusal of `Callback` — wrong state or PKCE, a code the provider rejects
+(`redirect_uri_mismatch`), a bad ID token signature, `access_denied` — answers the browser with
+the same 401 "could not authenticate", so nothing the provider said reaches the screen. The
+cause is in the error: `errors.Unwrap` on the `*trilha.HTTPError` your `error.go` or a
+middleware receives gives it, to log, audit or choose a message of your own — no transport on
+`Provider.HTTPClient` needed.
+
+```go
+var he *trilha.HTTPError
+if errors.As(err, &he) && he.Err != nil {
+    slog.Warn("login refused", "cause", he.Err) // internal: do not print it on the page
+}
 ```
 
 `Require` answers **302** to the login when the request is a navigation (Accept with

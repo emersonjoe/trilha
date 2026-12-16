@@ -381,10 +381,12 @@ func (a *Auth) exchange(ctx context.Context, code, verifier string) (*tokenRespo
 	return &tok, nil
 }
 
-// fail records the security event and answers without detail.
+// fail records the security event and answers without detail: the browser
+// gets one sentence whatever went wrong, while the cause rides in the error
+// (errors.Unwrap) for the app's own error page or audit trail (#323).
 func (a *Auth) fail(c *trilha.Ctx, err error) error {
 	c.Log().Warn("auth: login refused", "err", err.Error())
-	return &trilha.HTTPError{Code: http.StatusUnauthorized, Message: "could not authenticate"}
+	return &trilha.HTTPError{Code: http.StatusUnauthorized, Message: "could not authenticate", Err: err}
 }
 
 // safeNext accepts only a path inside this app: "//evil.com" and

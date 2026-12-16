@@ -5,12 +5,17 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
+	"errors"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/emersonjoe/trilha"
 )
 
 func setup(t *testing.T, o Options) (*fakeIDP, *Auth, *browser) {
@@ -616,6 +621,56 @@ func TestAccessTokenOpacoOuInvalidoNaoDaPapeis(t *testing.T) {
 			}
 			if got := strings.TrimSpace(rec.Body.String()); got != "ola ana@exemplo.com" {
 				t.Fatalf("saiu papel de um token não verificado: %q", got)
+			}
+		})
+	}
+}
+
+// #323: the cause of a refused login reaches the app — errors.Unwrap on the
+// error its error page or middleware receives — while the answer to the
+// browser stays the same generic sentence, so nothing the provider said is
+// shown on the screen.
+func TestCallbackRefusalCauseReachesTheApp(t *testing.T) {
+	cases := []struct {
+		name  string
+		query func(state string) string
+		cause string
+	}{
+		{"provider says no", func(state string) string { return "?error=access_denied&state=" + state }, "access_denied"},
+		{"state does not match", func(state string) string { return "?code=x&state=outro" }, "login state mismatch"},
+		{"code exchange refused", func(state string) string { return "?code=inventado&state=" + state }, "provider refused the code exchange"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, a, _ := setup(t, Options{})
+			var got error
+			app := trilha.New(trilha.Config{Env: trilha.Prod, Secret: []byte("0123456789abcdef0123456789abcdef"),
+				Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+			app.Register(trilha.Route{Pattern: "/entrar", Kind: trilha.KindPage,
+				Methods: map[string]trilha.HandlerFunc{"GET": a.Start}})
+			app.Register(trilha.Route{Pattern: "/entrar/retorno", Kind: trilha.KindPage,
+				Methods: map[string]trilha.HandlerFunc{"GET": a.Callback},
+				Middlewares: []trilha.MiddlewareFunc{func(c *trilha.Ctx, next trilha.Next) error {
+					got = next()
+					return got
+				}}})
+			b := newBrowser(t, app)
+			rec := b.get("/entrar", nil)
+			state := mustQuery(t, rec.Header().Get("Location")).Get("state")
+			rec = b.get("/entrar/retorno"+tc.query(state), nil)
+			if rec.Code != http.StatusUnauthorized {
+				t.Fatalf("virou %d, esperado 401", rec.Code)
+			}
+			if body := rec.Body.String(); !strings.Contains(body, "could not authenticate") || strings.Contains(body, tc.cause) {
+				t.Fatalf("a tela precisa ficar genérica: %q", body)
+			}
+			var he *trilha.HTTPError
+			if !errors.As(got, &he) || he.Code != http.StatusUnauthorized || he.Message != "could not authenticate" {
+				t.Fatalf("o app recebeu %v", got)
+			}
+			cause := errors.Unwrap(got)
+			if cause == nil || !strings.Contains(cause.Error(), tc.cause) {
+				t.Fatalf("a causa não chegou ao app: %v", cause)
 			}
 		})
 	}

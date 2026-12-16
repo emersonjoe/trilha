@@ -227,6 +227,7 @@ pkg trilha, method (*Gauge) Inc()
 pkg trilha, method (*Gauge) Set(float64)
 pkg trilha, method (*Gauge) With(...string) *Gauge
 pkg trilha, method (*HTTPError) Error() string
+pkg trilha, method (*HTTPError) Unwrap() error
 pkg trilha, method (*Hint) Doc(string) *Hint
 pkg trilha, method (*Hint) Error() string
 pkg trilha, method (*Hint) Fix(string) *Hint
@@ -522,6 +523,7 @@ pkg trilha, type Flash struct, Text string
 pkg trilha, type Gauge struct
 pkg trilha, type HTTPError struct
 pkg trilha, type HTTPError struct, Code int
+pkg trilha, type HTTPError struct, Err error
 pkg trilha, type HTTPError struct, Message string
 pkg trilha, type HandlerFunc func(*Ctx) error
 pkg trilha, type HealthReport struct

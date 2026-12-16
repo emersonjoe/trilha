@@ -3,6 +3,24 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); semantic
 versioning. This file is written in English only.
 
+## 0.167.0 — 2026-12-16
+
+The cause of a refused login reaches the app (spec 189, #323).
+
+### Added
+
+- **`trilha.HTTPError.Err` and `Unwrap`.** An `HTTPError` can wrap the cause behind its status;
+  `errors.Unwrap`, `errors.Is` and `errors.As` reach it from `error.go` or a middleware. It is
+  never sent to the client and is not part of `Error()`, so the message the browser reads
+  stays the one the app wrote.
+
+### Changed
+
+- **`auth.Callback` wraps why it refused.** Every refusal — state, PKCE, a code the provider
+  rejects, `access_denied`, the ID token — is still the 401 "could not authenticate" on the
+  screen, and now carries the cause in `Err`. An app that wanted to tell a missing
+  `redirect_uri` from an expired login no longer needs a `RoundTripper` on the token endpoint.
+
 ## 0.166.0 — 2026-12-16
 
 December maintenance: every module under Dependabot, the CI on the Go releases that still get
