@@ -36,6 +36,7 @@ what it has is a place for yours, and this is where the placing is written down.
 | [An AI agent](/cookbook/ai-agent) | tools over your data, a write that waits for a person, the steps, the trail | — |
 | [Migration](/cookbook/migration) | plain `net/http` to Trilha, and between minor versions | — |
 | [From Next.js](/cookbook/from-next) | the React pattern you know, and what replaces it here | — |
+| [Leaving Next.js after React2Shell](/cookbook/after-react2shell) | what CVE-2025-55182 and CVE-2025-29927 were, and what the Trilha source shows about the same classes | — |
 
 ## Where the code comes from
 

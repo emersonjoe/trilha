@@ -36,6 +36,7 @@ mailer — o que ele tem é um lugar para os seus, e é aqui que esse lugar est�
 | [Um agente de IA](/pt/receitas/agente-de-ia) | ferramentas sobre os seus dados, escrita que espera alguém, os passos, o rastro | — |
 | [Migração](/pt/receitas/migracao) | de `net/http` puro para Trilha, e entre versões menores | — |
 | [Do Next.js](/pt/receitas/do-next) | o padrão de React que você conhece, e o que ocupa o lugar dele | — |
+| [Saindo do Next.js depois do React2Shell](/pt/receitas/depois-do-react2shell) | o que foram a CVE-2025-55182 e a CVE-2025-29927, e o que o código da Trilha mostra sobre as mesmas classes | — |
 
 ## De onde vem o código
 

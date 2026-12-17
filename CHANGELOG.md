@@ -3,6 +3,22 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); semantic
 versioning. This file is written in English only.
 
+## 0.168.1 — 2026-12-17
+
+Security documentation (spec 192); no runtime change.
+
+### Added
+
+- **`SECURITY-MODEL.md` maps OWASP Top 10:2025 (A01 to A10) and the OWASP Top 10 for Agentic
+  Applications 2026** (what touches `ai`, `ai/mcp` and `trilha mcp`) to the control in the
+  code, the test or file that shows it, and what the framework does not cover. English and
+  pt-BR.
+- **Guide "Leaving Next.js after React2Shell"** (cookbook, `/pt` too): CVE-2025-55182 and
+  CVE-2025-29927 from the vendors' own write-ups, and what the Trilha source shows about the
+  same classes.
+- Two regression tests pin those claims: `TestNoRequestHeaderSkipsTheMiddleware` and
+  `TestNoPayloadDrivenDeserializationPackages`.
+
 ## 0.168.0 — 2026-12-17
 
 Supply chain (spec 191, OWASP Top 10:2025 A03).

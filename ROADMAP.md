@@ -11,7 +11,7 @@ progressivo, seguro por padrão, um binário no fim*. O risco de qualquer roadma
 lista de features do Next.js; o critério de aceitação de cada item abaixo é **resolver um
 problema real de quem escreve o app**, não empatar uma tabela comparativa.
 
-## Onde o Trilha está (dezembro de 2026, v0.168.0)
+## Onde o Trilha está (dezembro de 2026, v0.168.1)
 
 > Esta linha é conferida pelo `scripts/release.sh`: uma release cuja versão não aparece no
 > título acima é recusada antes de escrever qualquer coisa. Foi assim que a seção parou de
@@ -432,7 +432,7 @@ receita de Docker sem `golang:1.22`, dependências dos módulos opcionais, `:whe
 `2026-07-28` no `ai/mcp` e no `trilha mcp`; subir o piso para Go 1.26 (**decisão do dono**, muda o
 princípio III), com `os.Root` e `Sec-Fetch-Site` antes do token no CSRF; documentação versionada
 no binário e MCP de desenvolvimento; cadeia de suprimento no `trilha new` (SBOM, tag assinada,
-Actions por SHA); `SECURITY-MODEL.md` mapeado ao OWASP Top 10:2025 e ao Agentic Top 10.
+Actions por SHA; **entregue na 0.168.0**, spec 191, sem a assinatura da tag, que espera a chave do dono); `SECURITY-MODEL.md` mapeado ao OWASP Top 10:2025 e ao Agentic Top 10 (**entregue na 0.168.1**, spec 192).
 155. **Bloco C — observar**: A2A 1.0, `encoding/json/v2`, htmx 4 e Datastar, `trilha-app`.
 
 ## O que não vamos fazer, e por quê

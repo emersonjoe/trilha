@@ -598,7 +598,8 @@ tipo; as strings ficam, porque `type="file"` e `role="dialog"` são sinais.
 As telas em si não são traduzidas. O corpo de uma página é regra de negócio, e máquina
 chutando isso custa mais para revisar do que para escrever — o guia
 [Do Next.js para a Trilha](/pt/receitas/do-next) tem o padrão de React ao lado da linha que
-toma o lugar dele.
+toma o lugar dele, e [Saindo do Next.js depois do React2Shell](/pt/receitas/depois-do-react2shell)
+fala do que duas CVEs do ecossistema Next.js significam para a mudança.
 
 ## trilha agents
 

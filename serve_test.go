@@ -477,3 +477,31 @@ func TestInspectorIsNotTheApps(t *testing.T) {
 		}
 	}
 }
+
+// Spec 192 (OWASP A01, the class of CVE-2025-29927): no header a client sends lets a request
+// past a route's middleware. The chain is attached to the route and runs on every request;
+// the framework has no internal "skip" header to forge. Journey: a visitor reaches a page
+// behind a guard; worst impact: reading it without a session.
+func TestNoRequestHeaderSkipsTheMiddleware(t *testing.T) {
+	a := New(Config{Logger: quiet()})
+	guard := func(c *Ctx, next Next) error { return Redirect("/login") }
+	a.Register(Route{Pattern: "/private", Middlewares: []MiddlewareFunc{guard}, Page: func(c *Ctx) (h.Node, error) {
+		t.Error("the handler ran without passing the guard")
+		return h.Text("secret"), nil
+	}})
+	for _, hdr := range []map[string]string{
+		nil,
+		{"x-middleware-subrequest": "middleware:middleware:middleware:middleware:middleware"},
+		{"X-Middleware-Subrequest": "src/middleware"},
+		{"Trilha-Fragment": "main"},
+		{"X-Forwarded-For": "127.0.0.1", "X-Real-IP": "127.0.0.1", "X-Trilha-Internal": "1"},
+	} {
+		rec := get(t, a, "GET", "/private", "", hdr)
+		// A fragment request is told where to go through Trilha-Location, as a 204.
+		sent := rec.Code == 303 && rec.Header().Get("Location") == "/login" ||
+			rec.Code == 204 && rec.Header().Get("Trilha-Location") == "/login"
+		if !sent || strings.Contains(rec.Body.String(), "secret") {
+			t.Errorf("headers %v: %d %s", hdr, rec.Code, rec.Body.String())
+		}
+	}
+}

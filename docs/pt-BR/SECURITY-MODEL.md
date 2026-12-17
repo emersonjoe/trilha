@@ -157,6 +157,44 @@ isso move três coisas neste modelo:
 A revogação é trabalho da `Store`, como no OIDC: sem uma, a sessão vive no cookie até
 expirar e o `Logout` só faz aquele navegador parar de mandá-la.
 
+## OWASP Top 10:2025, controle por controle
+
+A lista é a edição final de 2025 ([owasp.org/Top10/2025](https://owasp.org/Top10/2025/)).
+"Prova" é um arquivo ou teste que exercita o controle; a linha sem controle diz isso. É um
+mapa do framework, não a afirmação de que um app feito com ele está livre da classe: a última
+coluna de cada linha é o que continua com você.
+
+| Item | Controle no framework | Prova | Não coberto pelo framework |
+|---|---|---|---|
+| A01 Quebra de controle de acesso | Middleware `auth` por subárvore, `HasRole`/`RequireRole`, `auth.Policy` (nega o que não conhece), CSRF em formulários e em requisições de `route.go` com credencial de navegador, `ValidateExternalURL` para requisições do servidor; a cadeia de middleware é presa à rota e nenhum cabeçalho a pula | `auth/auth_test.go` `TestRequireRole`, `auth/policy_test.go` `TestPolicyDeniesWhatItDoesNotKnow`, `island_web_test.go` `TestRouteWithCookiesNeedsCSRF`, `connections_test.go` `TestValidateExternalURL`, `serve_test.go` `TestNoRequestHeaderSkipsTheMiddleware` | Quem pode ver qual registro (autorização de domínio). |
+| A02 Configuração incorreta de segurança | Padrões seguros: CSP com nonce, HSTS em HTTPS, `X-Frame-Options`, `nosniff`, `Referrer-Policy`, COOP, `Permissions-Policy`; `Config.AllowedHosts`; `trilha dev` escuta no loopback; `trilha audit` aponta segredo ausente, `/metrics` exposto e login sem limite de taxa | `security_test.go` `TestDefaultSecurityHeaders`, `host_test.go` `TestAllowedHostsDoAmbiente`, `cmd/trilha/dev_test.go`, `cmd/trilha/audit_test.go` | `AllowedHosts` vem desligado; proxy, certificado TLS e endurecimento do host são seus. |
+| A03 Falhas na cadeia de suprimento de software | Zero dependências externas no runtime e na CLI; `govulncheck` e `go test -race` no `make security`; Actions fixadas por SHA; `go mod verify` e um SBOM CycloneDX por módulo em cada release; o `trilha new` escreve um workflow de CI fixado e o Dependabot | `deps_test.go` `TestNoExternalDeps`, `internal/scaffold/scaffold_test.go` `TestWriteShipsSupplyChainCIAndDependabot`, `release_script_test.go` (SBOM), [spec 191](../../specs/191-cadeia-de-suprimento/) | A tag da release é anotada, não assinada, até o dono configurar uma chave; as dependências do app que você escreve e os módulos `otel`, `sqltest`, `uitest` e `bench` têm `go.mod` próprio. |
+| A04 Falhas criptográficas | Cookies assinados com HMAC-SHA256 e rotação de chave, `trilha.Seal` AES-256-GCM com chave derivada por HKDF, PBKDF2-SHA256 para senhas, PKCE `S256` e `nonce` no OIDC, só algoritmos assimétricos no ID token | `seal_test.go` `TestSealRecusaOQueFoiMexido`, `auth/local_test.go` `TestHashPBKDF2VaiEVolta`, `auth/auth_test.go` `TestSymmetricAndNoneAreRefused` | Criptografia em repouso, guarda e rotação do `TRILHA_SECRET` (veja "O que o framework não faz por você"). |
+| A05 Injeção | `h` escapa texto e atributos, `tmpl` escapa por contexto, `h.Raw` é a saída explícita; célula de planilha que começa com `=`, `+`, `-`, `@` é neutralizada; `Redirect` recusa endereço que sai do site | `h/node_test.go` `TestEscapesTextAndAttributes`, `csv_test.go`, `hint_test.go` `TestRedirectRecusaSairDoSite` | SQL, shell e chamadas a outros serviços feitas pelos seus handlers depois do `Bind`; entrada em `h.Raw`. |
+| A06 Design inseguro | Processo, não controle de runtime: toda mudança nomeia jornada, risco e fronteiras de confiança na spec, segue NIST SSDF e ASVS nível 2, e a opção segura é o padrão (constituição VII, [`SECURITY-BASELINE.md`](../../SECURITY-BASELINE.md)); este documento é o modelo de ameaças | `.specify/memory/constitution.md`, `specs/*/spec.md` | O design do seu app: nenhum framework conhece seus casos de abuso. |
+| A07 Falhas de autenticação | OIDC com `state`, `nonce`, PKCE e verificação do JWKS; `auth.Sessions` com identificador novo no login e comparação de hash em tempo constante; `Store` revoga na hora; limite de taxa, e o `trilha audit` avisa de login sem ele | `auth/auth_test.go` `TestCallbackRefusals`, `auth/local_test.go`, `cmd/trilha/audit.go` | Política de senha, MFA e recuperação de conta (do provedor de identidade, ou suas). |
+| A08 Falhas de integridade de software ou dados | Cookies assinados e valores selados falham a qualquer mudança; verificação HMAC de webhook; `trilha_gen.go` é commitado e `gen --check` falha se estiver velho; nenhum arquivo distribuído importa `encoding/gob`, `plugin` ou `unsafe`, e o `Bind` preenche uma struct que o handler declarou, nunca um tipo que o payload nomeia | `webhook/hmac_test.go` `TestVerifyHMAC`, `internal/gen/gen_test.go`, `deps_test.go` `TestNoPayloadDrivenDeserializationPackages` | Integridade dos artefatos que você publica (assinatura de imagem, proveniência). |
+| A09 Falhas de registro e alerta | Todo bloqueio (CSRF, 401/403, 413, 429, host, panic) é um `SecurityEvent`: `slog.Warn`, métrica e `Config.OnSecurityEvent`; id da requisição no log e no corpo do erro; trilha de auditoria das chaves de API, com `Via` | `security_test.go` `TestSecurityEventsForCSRFAndAuth`, `metrics_test.go` `TestSecurityEventAndPanicAreCounted` | Alerta e retenção (seu monitoramento) e trilha de decisões de negócio. |
+| A10 Tratamento incorreto de condições excepcionais | O panic é recuperado na borda, contado e vira 500; o 5xx não traz detalhe fora do `Dev`; a recusa do callback OIDC é um 401 genérico e a causa chega ao app por `HTTPError.Err`; o limite de corpo responde 413 em vez de falhar aberto | `metrics_test.go` `TestSecurityEventAndPanicAreCounted`, `auth/auth_test.go` `TestCallbackRefusalCauseReachesTheApp` | O que o seu handler faz quando o banco ou um upstream falha. |
+
+## OWASP Top 10 for Agentic Applications 2026
+
+A lista é ASI01 a ASI10 do OWASP GenAI Security Project. Só o que toca `ai`, `ai/mcp` e
+`trilha mcp` está mapeado, e a maior parte desta classe não se resolve num framework.
+
+| Item | Controle | Prova | Não coberto |
+|---|---|---|---|
+| ASI01 Sequestro de objetivo | Nenhum em runtime. `approval` é a fila onde uma pessoa decide, se o seu app a puser diante de uma ação. | `approval/approval_test.go` | Injeção de prompt não é detectada nem filtrada. |
+| ASI02 Uso indevido de ferramentas | `mcp.FromRoutes` lista só as rotas que a chave de quem chama pode usar e roda a cadeia inteira da rota (chave, política, limite de taxa); `Include` é lista de permissão; `trilha mcp` é só leitura sem `--write`, com argumentos em lista de permissão | `ai/mcp/fromroutes_test.go` `TestFromRoutesFiltersByTheCallersKey`, `TestIncludeMatchesPrefixesAndExactPaths`, `cmd/trilha/mcp_test.go` `TestMCPWritingToolIsNotOfferedByDefault`, `TestMCPGenerateRefusesWhatItShouldNeverRun` | O que uma ferramenta que você escreveu faz. |
+| ASI03 Abuso de identidade e privilégio | A chamada leva a chave de quem chamou, nunca uma identidade de serviço, e a auditoria registra `Via` "mcp" com o sujeito da chave | `ai/mcp/fromroutes_test.go` `TestFromRoutesAuditsTheKeyViaMCP` | Delegação entre agentes. |
+| ASI04 Cadeia de suprimento de agentes | O próprio framework: zero dependências, SBOM (A03 acima) | `deps_test.go` | Os servidores MCP a que um cliente `ai/mcp` se conecta são os que você configurar; não são verificados. |
+| ASI05 Execução inesperada de código | `trilha mcp` não usa shell: programa mais fatia de argumentos, um comando por vez, com prazo e limite de saída | `cmd/trilha/mcp_test.go` | O código que as suas ferramentas executam. |
+| ASI06 Envenenamento de memória e contexto | Nenhum | nenhuma | O histórico entregue a um modelo não é higienizado. |
+| ASI07 Comunicação insegura entre agentes | Nenhum: o `handoff` do `ai` é chamada em processo | `ai/agent_test.go` `TestHandoff` | Autenticação entre agentes pela rede. |
+| ASI08 Falhas em cascata | `Agent.MaxTurns` encerra o laço (`ErrMaxTurns`); o corpo do servidor MCP é limitado a 4 MiB, e o `trilha mcp` limita tempo e saída por chamada | `ai/agent_test.go` `TestRunMaxTurns`, `ai/mcp/server.go` | Orçamento em tokens ou dinheiro. |
+| ASI09 Exploração da confiança humano-agente | Nenhum | nenhuma | Como a interface apresenta a afirmação de um modelo. |
+| ASI10 Agentes fora de controle | Nada além da auditoria do ASI03 e do `MaxTurns` | idem | Monitoramento de comportamento, botão de parada. |
+
 ## O que o framework não faz por você
 
 - Decidir quem pode ver o quê (autorização de domínio).

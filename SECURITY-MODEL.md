@@ -155,6 +155,44 @@ that moves three things in this model:
 Revocation is the `Store`'s job, as with OIDC: without one, a session lives in the cookie
 until it expires and `Logout` only stops that browser from sending it.
 
+## OWASP Top 10:2025, control by control
+
+The list is the final 2025 edition ([owasp.org/Top10/2025](https://owasp.org/Top10/2025/)).
+"Proof" is a file or test that exercises the control; a row with no control says so. This
+is a map of the framework, not a claim that an app built with it is free of the class: the
+last column of each row is what stays with you.
+
+| Item | Control in the framework | Proof | Not covered by the framework |
+|---|---|---|---|
+| A01 Broken Access Control | `auth` middleware per subtree, `HasRole`/`RequireRole`, `auth.Policy` (denies what it does not know), CSRF on forms and on browser-credentialed `route.go` requests, `ValidateExternalURL` for server-side requests; the middleware chain is attached to the route and no request header skips it | `auth/auth_test.go` `TestRequireRole`, `auth/policy_test.go` `TestPolicyDeniesWhatItDoesNotKnow`, `island_web_test.go` `TestRouteWithCookiesNeedsCSRF`, `connections_test.go` `TestValidateExternalURL`, `serve_test.go` `TestNoRequestHeaderSkipsTheMiddleware` | Who may see which record (domain authorization). |
+| A02 Security Misconfiguration | Secure defaults: CSP with nonce, HSTS over HTTPS, `X-Frame-Options`, `nosniff`, `Referrer-Policy`, COOP, `Permissions-Policy`; `Config.AllowedHosts`; `trilha dev` listens on loopback; `trilha audit` flags a missing secret, an exposed `/metrics`, a login with no rate limit | `security_test.go` `TestDefaultSecurityHeaders`, `host_test.go` `TestAllowedHostsDoAmbiente`, `cmd/trilha/dev_test.go`, `cmd/trilha/audit_test.go` | `AllowedHosts` is off by default; the proxy, TLS certificate and host hardening are yours. |
+| A03 Software Supply Chain Failures | Zero external dependencies in the runtime and the CLI; `govulncheck` and `go test -race` in `make security`; actions pinned by SHA; `go mod verify` and a CycloneDX SBOM per module on every release; `trilha new` writes a pinned CI workflow and Dependabot config | `deps_test.go` `TestNoExternalDeps`, `internal/scaffold/scaffold_test.go` `TestWriteShipsSupplyChainCIAndDependabot`, `release_script_test.go` (SBOM), [spec 191](specs/191-cadeia-de-suprimento/) | The release tag is annotated, not signed, until the owner configures a signing key; the dependencies of the app you write, and the modules `otel`, `sqltest`, `uitest` and `bench`, have their own `go.mod`. |
+| A04 Cryptographic Failures | HMAC-SHA256 signed cookies with key rotation, AES-256-GCM `trilha.Seal` under an HKDF-derived key, PBKDF2-SHA256 for passwords, PKCE `S256` and `nonce` in OIDC, asymmetric-only ID token algorithms | `seal_test.go` `TestSealRecusaOQueFoiMexido`, `auth/local_test.go` `TestHashPBKDF2VaiEVolta`, `auth/auth_test.go` `TestSymmetricAndNoneAreRefused` | Encryption at rest, key storage and rotation of `TRILHA_SECRET` (see "What the framework does not do"). |
+| A05 Injection | `h` escapes text and attributes, `tmpl` escapes per context, `h.Raw` is the explicit exit; spreadsheet cells starting with `=`, `+`, `-`, `@` are neutralised; `Redirect` refuses an address that leaves the site | `h/node_test.go` `TestEscapesTextAndAttributes`, `csv_test.go`, `hint_test.go` `TestRedirectRecusaSairDoSite` | SQL, shell and other-service calls made by your handlers after `Bind`; `h.Raw` input. |
+| A06 Insecure Design | A process, not a runtime control: every change names its journey, risk and trust boundaries in its spec, follows NIST SSDF and ASVS Level 2, and the secure option is the default (constitution VII, [`SECURITY-BASELINE.md`](SECURITY-BASELINE.md)); this document is the threat model | `.specify/memory/constitution.md`, `specs/*/spec.md` | The design of your app: no framework can know your abuse cases. |
+| A07 Authentication Failures | OIDC with `state`, `nonce`, PKCE and JWKS verification; `auth.Sessions` with a new session identifier on login, constant-time hash comparison; `Store` revokes at once; rate limiting, and `trilha audit` warns about a login without it | `auth/auth_test.go` `TestCallbackRefusals`, `auth/local_test.go`, `cmd/trilha/audit.go` | Password policy, MFA and account recovery (the identity provider's, or yours). |
+| A08 Software or Data Integrity Failures | Signed cookies and sealed values fail on any change; webhook HMAC verification; `trilha_gen.go` is committed and `gen --check` fails when it is stale; no shipped file imports `encoding/gob`, `plugin` or `unsafe`, and `Bind` fills a struct the handler declared, never a type the payload names | `webhook/hmac_test.go` `TestVerifyHMAC`, `internal/gen/gen_test.go`, `deps_test.go` `TestNoPayloadDrivenDeserializationPackages` | Integrity of the artifacts you deploy (image signing, provenance). |
+| A09 Security Logging and Alerting Failures | Every block (CSRF, 401/403, 413, 429, host, panic) is a `SecurityEvent`: `slog.Warn`, a metric and `Config.OnSecurityEvent`; request id in log and error body; audit trail for API keys, with `Via` | `security_test.go` `TestSecurityEventsForCSRFAndAuth`, `metrics_test.go` `TestSecurityEventAndPanicAreCounted` | Alerting and retention (your monitoring), and an audit trail of business decisions. |
+| A10 Mishandling of Exceptional Conditions | A panic is recovered at the edge, counted and answered as 500; a 5xx carries no detail outside `Dev`; a refused OIDC callback is a generic 401 while the cause reaches the app through `HTTPError.Err`; the body limit answers 413 instead of failing open | `metrics_test.go` `TestSecurityEventAndPanicAreCounted`, `auth/auth_test.go` `TestCallbackRefusalCauseReachesTheApp` | What your handler does when a database or an upstream fails. |
+
+## OWASP Top 10 for Agentic Applications 2026
+
+The list is ASI01 to ASI10 of the OWASP GenAI Security Project. Only what touches `ai`,
+`ai/mcp` and `trilha mcp` is mapped, and most of this class is not solved by a framework.
+
+| Item | Control | Proof | Not covered |
+|---|---|---|---|
+| ASI01 Agent Goal Hijack | None at runtime. `approval` is the queue where a person decides, if your app puts one in front of an action. | `approval/approval_test.go` | Prompt injection is not detected or filtered. |
+| ASI02 Tool Misuse and Exploitation | `mcp.FromRoutes` lists only routes the caller's key may call and runs the route's whole chain (key, policy, rate limit); `Include` is an allow-list; `trilha mcp` is read-only unless `--write`, with allow-listed arguments | `ai/mcp/fromroutes_test.go` `TestFromRoutesFiltersByTheCallersKey`, `TestIncludeMatchesPrefixesAndExactPaths`, `cmd/trilha/mcp_test.go` `TestMCPWritingToolIsNotOfferedByDefault`, `TestMCPGenerateRefusesWhatItShouldNeverRun` | What a tool you wrote does. |
+| ASI03 Identity and Privilege Abuse | A tool call carries the caller's key, never a service identity, and the audit trail records `Via` "mcp" with the key's subject | `ai/mcp/fromroutes_test.go` `TestFromRoutesAuditsTheKeyViaMCP` | Delegation between agents. |
+| ASI04 Agentic Supply Chain | The framework itself: zero dependencies, SBOM (A03 above) | `deps_test.go` | The MCP servers an `ai/mcp` client connects to are whatever you configure; they are not vetted. |
+| ASI05 Unexpected Code Execution | `trilha mcp` runs no shell: a program plus an argument slice, one command at a time, with a deadline and an output cap | `cmd/trilha/mcp_test.go` | Code your own tools execute. |
+| ASI06 Memory and Context Poisoning | None | none | History handed to a model is not sanitised. |
+| ASI07 Insecure Inter-Agent Communication | None: handoffs in `ai` are in-process calls | `ai/agent_test.go` `TestHandoff` | Authentication between agents over the network. |
+| ASI08 Cascading Failures | `Agent.MaxTurns` ends a loop (`ErrMaxTurns`); a request body of the MCP server is capped at 4 MiB, `trilha mcp` caps time and output per call | `ai/agent_test.go` `TestRunMaxTurns`, `ai/mcp/server.go` | Budgets in tokens or money. |
+| ASI09 Human-Agent Trust Exploitation | None | none | How the interface presents a model's claim. |
+| ASI10 Rogue Agents | None beyond the audit trail of ASI03 and `MaxTurns` | as above | Behavioural monitoring, a kill switch. |
+
 ## What the framework does not do for you
 
 - Decide who may see what (domain authorization).

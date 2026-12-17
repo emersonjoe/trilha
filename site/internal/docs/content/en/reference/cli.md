@@ -602,7 +602,8 @@ transcript" in a pure module used to make each screen importing it — even a si
 The screens themselves are not translated. A page's body is business logic, and a machine
 guessing at it would cost more to review than to write — the guide
 [From Next.js to Trilha](/cookbook/from-next) has the React pattern beside the line that
-replaces it.
+replaces it, and [Leaving Next.js after React2Shell](/cookbook/after-react2shell) covers
+what two Next.js-ecosystem CVEs mean for the move.
 
 ## trilha agents
 
