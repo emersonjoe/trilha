@@ -3,6 +3,17 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); semantic
 versioning. This file is written in English only.
 
+## 0.167.1 — 2026-12-17
+
+Housekeeping after block A (spec 190); no code behaviour changes.
+
+### Changed
+
+- `ROADMAP.md` marks block A as delivered (0.163.0 to 0.167.0).
+- Recorded why the `ui.css` copies under `bench/agent/apps/` are not regenerated with the kit:
+  they are the frozen starting apps of the agent ruler, so a kit change would move the baseline
+  being measured.
+
 ## 0.167.0 — 2026-12-16
 
 The cause of a refused login reaches the app (spec 189, #323).

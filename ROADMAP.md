@@ -11,7 +11,7 @@ progressivo, seguro por padrão, um binário no fim*. O risco de qualquer roadma
 lista de features do Next.js; o critério de aceitação de cada item abaixo é **resolver um
 problema real de quem escreve o app**, não empatar uma tabela comparativa.
 
-## Onde o Trilha está (dezembro de 2026, v0.167.0)
+## Onde o Trilha está (dezembro de 2026, v0.167.1)
 
 > Esta linha é conferida pelo `scripts/release.sh`: uma release cuja versão não aparece no
 > título acima é recusada antes de escrever qualquer coisa. Foi assim que a seção parou de
@@ -422,7 +422,7 @@ que o mercado entregou em 2026; o detalhe e as evidências estão em
 [`specs/roadmap-mercado-2026-12.md`](specs/roadmap-mercado-2026-12.md). O bloco A é mecânico e
 cabe numa sessão por item; o bloco B pede uma spec cada.
 
-153. **Bloco A — agora**: o Go do portão de segurança na 1.26.12 e as versões paradas
+153. **Bloco A — agora** (**entregue nas 0.163.0 a 0.167.0**): o Go do portão de segurança na 1.26.12 e as versões paradas
 publicadas (0.163.0 a 0.164.1); o `trilha_csrf` sem prefixo deixa de ser lido em HTTPS (0.165.0,
 #324); manutenção de dezembro (Dependabot em todos os módulos, CI também em Go 1.26 e 1.27,
 receita de Docker sem `golang:1.22`, dependências dos módulos opcionais, `:where()` no `ui.css`,
