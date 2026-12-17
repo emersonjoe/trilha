@@ -1509,6 +1509,30 @@ só a roda no sandbox Docker, não dá segredo nenhum ao agente nem aos checks, 
 branch padrão e nunca publica — o [capítulo do runner](/pt/aprender/agentico-runner) mostra como
 isso aparece no worker.
 
+**O pull request abre sozinho, e Aprovar e mesclar (trilha-cloud 0.23).** Quando uma execução
+reporta `review` com um branch, o projeto com GitHub App ou token tem o pull request aberto
+(`<ID-DA-TASK>: <título da task>`, base a branch padrão, corpo o resumo das evidências); o que já
+existe para o branch é vinculado, não é erro. Sem credencial nada abre e a auditoria registra
+`github.pr_open_skipped`; uma falha do GitHub nunca faz o relatório do worker falhar. A política
+do projeto `auto_pull_request: false` desliga isso. Nos detalhes da execução o portal passa a
+mostrar o link do pull request e **Aprovar e mesclar**. **Aprovar sem mesclar** mantém o
+comportamento antigo.
+
+A decisão de mesclar continua humana, e o servidor confere de novo a cada chamada, com a mesma
+autorização de excluir uma execução, antes de mesclar qualquer coisa. Ele mescla (squash) só
+quando o pull request é o branch da execução, está aberto, não é rascunho, não vem de fork e
+aponta para a branch padrão; o GitHub o informa `mergeable` com `mergeable_state: clean`; os
+checks não estão falhando nem pendentes; o head é o commit que a execução reportou; e a
+credencial pode escrever. Se algo falha, vem uma recusa legível e nada é mesclado. A chamada é
+idempotente, auditada (`run.merged`, `run.merge_refused`, `run.merge_failed`) e, depois do
+merge, o branch `trilha/task-nnn` da execução é apagado. `GET /api/runs/{id}/merge` responde se
+seria aceito e por que não.
+
+O token precisa de **Pull requests: Read and write** e **Contents: Read and write**. Sem eles o
+portal continua funcionando e o botão fica desligado, com o motivo. O Cloud não confere se existem
+revisões obrigatórias além do que o GitHub já inclui no `mergeable_state`, nem se o código do
+agente está certo (isso é decisão de quem revisa), nem o conteúdo do diff.
+
 ### 23. Agendas, números e os relatórios do agente
 
 **Automações.** Uma task que deve rodar toda segunda, ou uma caçada toda noite, é uma automação:
@@ -1610,7 +1634,7 @@ bastando.
 |---|---|---|
 | Control plane | projetos, specs, rodadas, kanban, execução e revisão; organizações com papéis e escopos; programas que põem vários repositórios num quadro só; agentes que perguntam e operadores que respondem, memória da task, revisão por IA, caçadas de bugs, variantes e automações | billing e planos; telas no portal para a política de agentes e as automações |
 | Frota | workers persistentes por projeto com labels e capacidade, checkout Git isolado, sincronização `.trilha` e push opcional, agendamento por prazo e prioridade, leases que tomam de volta a execução de um worker perdido | autoscaling e sandboxes remotos |
-| Entrega | ambientes com região, residência e janela de deploy, segredos cifrados, perfis locais, promoção de tag imutável, aprovação a quatro olhos antes de produção, relatório de deploy, health check e rollback ciente das migrações; GitHub App e webhooks assinados nos dois sentidos; acompanhamento do CI do pull request | outros provedores Git; ler comentários de revisão do GitHub |
+| Entrega | ambientes com região, residência e janela de deploy, segredos cifrados, perfis locais, promoção de tag imutável, aprovação a quatro olhos antes de produção, relatório de deploy, health check e rollback ciente das migrações; GitHub App e webhooks assinados nos dois sentidos; acompanhamento do CI do pull request; pull request aberto ao entrar em revisão e Aprovar e mesclar | outros provedores Git; ler comentários de revisão do GitHub |
 | Governança | login com senha local ou OpenID Connect, CSRF, chaves por projeto com expiração e revogação, auditoria, provedor por projeto, política (provedores, residência de dados, teto de custo, labels exigidas) e livro de custo, gate de eval, atestações assinadas com quórum, exportação de evidência e métricas Prometheus; avisos por e-mail e Web Push; artefatos de relatório servidos de um sandbox de origem opaca | MFA, e evidência assinada pelo runner verificada pelo cloud |
 | Armazenamento | snapshot JSON ou Postgres atrás do mesmo store, migrações versionadas, `pg_dump` diário e restauração ensaiada; backups JSON de hora em hora com uma cópia last-known-good | alta disponibilidade do Postgres |
 

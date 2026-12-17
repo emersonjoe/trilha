@@ -414,6 +414,10 @@ Read-only by default (`trilha_list_tasks`, `trilha_get_task`, `trilha_next`, `tr
 `trilha_move`, `trilha_spec_move`, `trilha_evidence`, `trilha_attest` and `trilha_verify`. A
 tool that is not offered cannot be called — the same posture as [`trilha mcp`](/reference/cli#trilha-mcp).
 
+Since `trilha-spec` 0.4.2 the server speaks MCP revision 2026-07-28 next to 2025-03-26, 2025-06-18
+and 2025-11-25: a client of an older revision sees no change, and one that asks for no known
+revision gets 2025-11-25. The protocol itself stays 0.4.
+
 The full protocol — file formats, the transition table, the evidence schema — is in
 [docs/protocol.md](https://github.com/emersonjoe/trilha-spec/blob/main/docs/protocol.md).
 

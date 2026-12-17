@@ -290,6 +290,55 @@ container sobe. Nada é passado na linha do `docker exec`, porque aquela linha �
 processo na sua própria máquina — e o `ps` mostra os argumentos de um processo para qualquer
 usuário dela. Segredo que anda em linha de comando é segredo que você publicou localmente.
 
+### Sem saída por padrão (trilha-runner 0.8.0)
+
+Desde a 0.8.0 a rede da execução é uma rede macvlan interna: o agente, os checks e os serviços
+alcançam uns aos outros e nada mais. Nem a internet, nem o host, nem `169.254.169.254`, e o
+resolvedor do Docker não responde nenhum nome externo. (Onde o macvlan não está disponível, como
+no Docker rootless, a execução recorre a uma bridge interna, com aviso no log e
+`isolation: bridge` na evidência.) Um check que baixa alguma coisa agora falha até você listar
+para onde ele pode ir, com `allow:` no mesmo mapa `sandbox:` — `host` vale porta 443, ou escreva
+`host:porta`, separados por vírgula:
+
+```markdown
+sandbox: {"image":"golang:1.22","allow":"proxy.golang.org, sum.golang.org"}
+```
+
+Os destinos listados são alcançados por um proxy de saída que o runner sobe ao lado do agente.
+Ele repassa CONNECT e `http://` simples apenas para o `host:porta` listado, resolve o nome ele
+mesmo e recusa qualquer nome que resolva para endereço de loopback, privado, link-local ou
+reservado, seja qual for a lista. Não se aceita URL, caminho nem curinga. Com os drivers
+`claude-code` e `exec`, o host do provedor do modelo entra na lista sozinho, e o log diz isso; o
+driver `ai` chama o modelo a partir do host, então os checks dele nunca veem a credencial.
+
+O projeto que ainda não consegue listar os destinos declara `network: open`, que mantém a bridge
+da 0.7.x. Isso vai para o log de toda execução e para a evidência, e não se combina com
+`allow:`. Cada execução no sandbox grava uma evidência `run` com `stage: sandbox_network`: o modo
+de `network` (`none`, `allow` ou `open`), o `isolation`, a lista e os destinos permitidos e
+negados. O cliente recusado recebe um `403` que nomeia o destino e a chave a acrescentar. A
+ferramenta `run_check` deixou de afirmar que "o acesso à rede e as credenciais foram removidos":
+no host ela diz que a rede não é restrita, e no sandbox nomeia o que o check alcança.
+
+Dois limites ajustáveis no mesmo mapa, desde a 0.7.1: `tmp_size` (o tamanho de cada tmpfs
+gravável, `1g` por padrão, `64m` para `/run`) e `nofile` (o teto de descritores de arquivo,
+`65536`). Valor que não é tamanho nem contagem é recusado.
+
+O que este desenho **não** cobre, dito em vez de prometido:
+
+- O cliente que ignora `HTTP_PROXY`/`HTTPS_PROXY` fica sem saída nenhuma: falha, não vaza.
+- Não há UDP, nem ICMP, nem inspeção de TLS, nem limite de banda ou de caminho. O que se envia
+  a um destino permitido é escolha do operador ao permitir.
+- No Docker anterior ao 26, a rede interna ainda encaminha consultas DNS externas.
+- Com a bridge interna de fallback, os serviços do host que escutam em todas as interfaces
+  continuam alcançáveis.
+
+**Vindo da 0.7?** Checks que baixam dependências (`go mod download`, `npm ci`, `pip install`,
+`apt-get`), agentes `exec` que chamam as próprias APIs e serviços que buscam algo ao subir agora
+falham, com `403` do proxy ou nome não resolvido. Embuta as dependências na imagem, liste os
+registros em `allow:` (os recusados aparecem no log e na evidência da execução) ou declare
+`network: open` enquanto faz isso. A primeira execução com lista de permissão constrói a imagem
+do proxy no daemon do host, o que baixa `golang:1.26-alpine`; as seguintes reaproveitam.
+
 Uma máquina sem Docker não perde nada do que tinha: `--sandbox` vale `none` por padrão e o
 worktree continua sendo o sandbox.
 
