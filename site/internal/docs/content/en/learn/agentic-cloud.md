@@ -1496,6 +1496,28 @@ then runs it only in its Docker sandbox, gives the agent and the checks no secre
 checks from the default branch and never pushes — the
 [runner chapter](/learn/agentic-runner) shows what that looks like on the worker.
 
+**The pull request opens by itself, and Approve and merge (trilha-cloud 0.23).** When a run
+reports `review` with a branch, a project with a GitHub App or token gets the pull request opened
+(`<TASK-ID>: <task title>`, base the default branch, body the evidence summary); one that already
+exists for the branch is linked, not an error. No credential means nothing opens and the audit
+says `github.pr_open_skipped`; a GitHub failure never fails the worker's report. The project
+policy `auto_pull_request: false` turns it off. In the run's details the portal then shows the
+pull request link and **Approve and merge**. **Approve without merging** keeps the old behavior.
+
+The merge decision stays human, and the server checks again at each call, with the same
+authorization as deleting a run, before it merges anything. It merges (squash) only when the pull
+request is the run's branch, open, not a draft, not from a fork and aimed at the default branch;
+GitHub reports it `mergeable` with `mergeable_state: clean`; its checks are neither failing nor
+pending; its head is the commit the run reported; and the credential can write. Otherwise you get
+a readable refusal and nothing is merged. The call is idempotent, audited (`run.merged`,
+`run.merge_refused`, `run.merge_failed`) and, once merged, the run's `trilha/task-nnn` branch is
+deleted. `GET /api/runs/{id}/merge` answers whether it would be accepted and why not.
+
+The token needs **Pull requests: Read and write** and **Contents: Read and write**. Without them
+the portal keeps working and the button is off, with the reason. It does not check that required
+reviews exist beyond what GitHub folds into `mergeable_state`, that the agent's code is correct
+(that is the reviewer's call) or what the diff contains.
+
 ### 23. Schedules, numbers and the agent's reports
 
 **Automations.** A task that should run every Monday, or a hunt every night, is an automation:
@@ -1595,7 +1617,7 @@ the heartbeat renews — is optional protocol 0.4, so these three routes are sti
 |---|---|---|
 | Control plane | projects, specifications, rounds, Kanban, execution and review; organizations with roles and scopes; programs that put several repositories on one board; agents that ask and operators who answer, task memory, AI review, bug hunts, variants and automations | billing and plans; portal screens for agent policy and automations |
 | Fleet | persistent project workers with labels and capacity, isolated Git checkout, `.trilha` synchronization and optional push, scheduling by deadline and priority, leases that take a run back from a lost worker | autoscaling and remote sandboxes |
-| Delivery | environments with region, residency and deploy window, encrypted secrets, local profiles, promotion of an immutable tag, four-eyes approval before production, deployment report, health check and migration-aware rollback; GitHub App and signed webhooks both ways; pull request CI watch | other Git providers; reading review comments from GitHub |
+| Delivery | environments with region, residency and deploy window, encrypted secrets, local profiles, promotion of an immutable tag, four-eyes approval before production, deployment report, health check and migration-aware rollback; GitHub App and signed webhooks both ways; pull request CI watch; pull request opened on review and Approve and merge | other Git providers; reading review comments from GitHub |
 | Governance | login with a local password or OpenID Connect, CSRF, project-scoped expiring/revocable keys, audit, per-project provider, policy (providers, data residency, cost ceiling, required labels) and cost ledger, eval gate, signed attestations with quorum, evidence export and Prometheus metrics; notifications by e-mail and Web Push; report artifacts served from an opaque-origin sandbox | MFA, and runner-signed evidence verified by the cloud |
 | Storage | JSON snapshot or Postgres behind the same store, versioned migrations, daily `pg_dump` and a rehearsed restore; hourly JSON backups with a last-known-good copy | Postgres high availability |
 

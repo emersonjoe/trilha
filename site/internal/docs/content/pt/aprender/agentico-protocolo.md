@@ -420,6 +420,10 @@ acrescenta `trilha_move`, `trilha_spec_move`, `trilha_evidence`, `trilha_attest`
 `trilha_verify`. Ferramenta não oferecida não pode ser chamada — a mesma postura do
 [`trilha mcp`](/pt/referencia/cli#trilha-mcp).
 
+Desde o `trilha-spec` 0.4.2 o servidor atende a revisão 2026-07-28 do MCP ao lado de 2025-03-26,
+2025-06-18 e 2025-11-25: o cliente de uma revisão anterior não vê mudança, e o que não pede
+nenhuma revisão conhecida recebe 2025-11-25. O protocolo em si continua 0.4.
+
 O protocolo completo — formatos de arquivo, tabela de transições, esquema da evidência — está
 em [docs/pt-BR/protocol.md](https://github.com/emersonjoe/trilha-spec/blob/main/docs/pt-BR/protocol.md).
 
