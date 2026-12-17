@@ -107,6 +107,7 @@ restante() {
 		echo "  git tag -a $TAG -m $TAG" >&2
 	echo "  git push origin $TAG" >&2
 	echo "  gh release create $TAG --title $TAG --notes-file -   # a seção $VERSION do CHANGELOG" >&2
+	echo "  scripts/sbom.sh $TAG /tmp/sbom && gh release upload $TAG /tmp/sbom/*.cdx.json --clobber" >&2
 	for n in $ISSUES; do
 		echo "  gh issue close $n --comment \"Entregue na $TAG.\"" >&2
 	done
@@ -121,6 +122,12 @@ run make test
 echo "==> make security"
 run make security
 
+# Cadeia de suprimento (OWASP A03): `go mod verify` em cada módulo e um SBOM CycloneDX por
+# módulo, gerados antes de qualquer escrita no remoto e anexados à release depois dela.
+echo "==> go mod verify e SBOM"
+SBOMDIR=$(mktemp -d)
+run ./scripts/sbom.sh "$TAG" "$SBOMDIR"
+
 # O fast-forward é o próprio push: o remoto recusa se não for um, e ninguém
 # precisa da main checada aqui para isso acontecer.
 echo "==> main pelo remoto"
@@ -131,7 +138,15 @@ run git push origin HEAD:main
 # commit que a fusão recusou. A consequência é que tudo daqui para baixo pode
 # falhar com a main já fundida, e é o `restante` acima que conta isso.
 echo "==> tag e push"
-[ "$RETOMANDO" = 1 ] || run git tag -a "$TAG" -m "$TAG"
+# Tag assinada só quando a chave já está configurada nesta máquina; o script não configura nenhuma.
+if [ "$RETOMANDO" = 0 ]; then
+	if [ -n "$(git config user.signingkey || true)" ]; then
+		run git tag -s "$TAG" -m "$TAG"
+	else
+		echo "    (sem user.signingkey: a tag vai anotada, não assinada)"
+		run git tag -a "$TAG" -m "$TAG"
+	fi
+fi
 run git push origin "$TAG"
 
 # Criar ou, quando a release já existe, escrever as notas nela. Retomar é o
@@ -144,6 +159,13 @@ elif gh release view "$TAG" >/dev/null 2>&1; then
 	printf '%s\n' "$NOTES" | gh release edit "$TAG" --notes-file -
 else
 	printf '%s\n' "$NOTES" | gh release create "$TAG" --title "$TAG" --notes-file -
+fi
+
+echo "==> SBOM na release"
+if [ "$DRY" = 1 ]; then
+	printf '  [dry-run] gh release upload %s <SBOM *.cdx.json> --clobber\n' "$TAG"
+else
+	gh release upload "$TAG" "$SBOMDIR"/*.cdx.json --clobber
 fi
 
 for n in $ISSUES; do

@@ -93,6 +93,10 @@ func Write(dir string, d Data) ([]string, error) {
 		if rel == "gitignore" {
 			rel = ".gitignore"
 		}
+		// go:embed skips dot directories, so the templates live under github/.
+		if strings.HasPrefix(rel, "github/") {
+			rel = "." + rel
+		}
 		src, err := templates.ReadFile(p)
 		if err != nil {
 			return err

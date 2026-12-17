@@ -28,7 +28,7 @@ trilha version
 
 | Comando | O que faz |
 |---|---|
-| `new` | cria um projeto com `go.mod`, layout, página inicial, 404, uma rota de API, `public/style.css` e `.gitignore`; roda `go mod tidy` e `gen` |
+| `new` | cria um projeto com `go.mod`, layout, página inicial, 404, uma rota de API, `public/style.css`, `.gitignore`, um workflow do GitHub Actions (`go mod verify`, `go vet`, testes, `gen --check`, `govulncheck`; Actions fixadas por SHA, token só de leitura) e um `dependabot.yml` para `gomod` e `github-actions`; roda `go mod tidy` e `gen` |
 | `gen` | varre `app/` e escreve `trilha_gen.go`; falha com uma linha por convenção violada |
 | `generate` | grava um esqueleto — página, rota de API ou componente — na pasta que a convenção pede |
 | `generate crud` | lê um struct e escreve tudo: lista, criar, editar, excluir, um store — em memória ou em SQL — e um teste |

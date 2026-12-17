@@ -3,6 +3,24 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); semantic
 versioning. This file is written in English only.
 
+## 0.168.0 — 2026-12-17
+
+Supply chain (spec 191, OWASP Top 10:2025 A03).
+
+### Added
+
+- **`trilha new` writes `.github/workflows/ci.yml` and `.github/dependabot.yml`.** The workflow
+  runs `go mod verify`, `go vet`, `go test`, `trilha gen --check` and `govulncheck` (pinned) on
+  the newest patched Go; both Actions are pinned to a commit SHA, the token is `contents: read`
+  and the checkout keeps no credentials. Dependabot watches `gomod` and `github-actions` weekly.
+  The files are yours after creation; `go` in `go.mod` is still `1.22`.
+- **Releases carry a CycloneDX SBOM.** `scripts/release.sh` runs `go mod verify` in every module
+  (root, `otel`, `sqltest`, `uitest`, `bench`) before it writes anything to the remote, and
+  attaches one `*.cdx.json` per module to the GitHub release. `scripts/sbom` builds it from
+  `go list -m -json all` with the standard library only.
+- The release tag is signed (`git tag -s`) only when `user.signingkey` is already configured;
+  otherwise it stays annotated and the script says so.
+
 ## 0.167.1 — 2026-12-17
 
 Housekeeping after block A (spec 190); no code behaviour changes.

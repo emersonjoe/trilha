@@ -3,6 +3,7 @@ package scaffold
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -110,6 +111,57 @@ func TestEveryLanguageSaysTheSameThings(t *testing.T) {
 		for _, lang := range []string{"en", "pt"} {
 			if _, err := Write(t.TempDir(), Data{Module: "example.com/x", Name: "x", Lang: lang, Template: tmpl}); err != nil {
 				t.Fatalf("%s/%s: %v", tmpl, lang, err)
+			}
+		}
+	}
+}
+
+// Spec 191 (OWASP Top 10:2025 A03): a new project ships the CI and the
+// dependency updates that keep its supply chain watched. Journey: a team
+// pushes the generated app to GitHub; worst impact if it breaks: the app
+// ships a known-vulnerable dependency or a mutable Action runs with a token.
+func TestWriteShipsSupplyChainCIAndDependabot(t *testing.T) {
+	for _, tmpl := range Templates() {
+		dir := t.TempDir()
+		written, err := Write(dir, Data{Module: "example.com/x", Name: "x", Template: tmpl})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{".github/workflows/ci.yml", ".github/dependabot.yml"} {
+			if !slices.Contains(written, want) {
+				t.Fatalf("%s: %s not written: %v", tmpl, want, written)
+			}
+		}
+		ci, err := os.ReadFile(filepath.Join(dir, ".github", "workflows", "ci.yml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := string(ci)
+		// Every third-party Action is pinned to a full commit SHA.
+		uses := regexp.MustCompile(`(?m)^\s*-?\s*uses:\s*(\S+)`).FindAllStringSubmatch(c, -1)
+		if len(uses) == 0 {
+			t.Fatal("no Actions used")
+		}
+		for _, u := range uses {
+			if !regexp.MustCompile(`@[0-9a-f]{40}$`).MatchString(u[1]) {
+				t.Errorf("Action not pinned by SHA: %s", u[1])
+			}
+		}
+		for _, want := range []string{"permissions:\n  contents: read", "go mod verify", "go vet ./...", "go test ./...", "govulncheck@v", "gen --check", "persist-credentials: false"} {
+			if !strings.Contains(c, want) {
+				t.Errorf("ci.yml lacks %q", want)
+			}
+		}
+		if strings.Contains(c, "write") || strings.Contains(c, "pull_request_target") {
+			t.Error("ci.yml asks for more than read access")
+		}
+		dep, err := os.ReadFile(filepath.Join(dir, ".github", "dependabot.yml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{"package-ecosystem: gomod", "package-ecosystem: github-actions"} {
+			if !strings.Contains(string(dep), want) {
+				t.Errorf("dependabot.yml lacks %q", want)
 			}
 		}
 	}

@@ -36,7 +36,7 @@ func TestE2E(t *testing.T) {
 	if !strings.Contains(out, "project created") {
 		t.Fatal(out)
 	}
-	for _, f := range []string{"go.mod", "trilha_gen.go", "app/page.go", "app/layout.go", "app/api/hello/route.go", "public/style.css", "public/ui.css", "public/ui.theme.css", "public/ui.js", ".gitignore"} {
+	for _, f := range []string{"go.mod", "trilha_gen.go", "app/page.go", "app/layout.go", "app/api/hello/route.go", "public/style.css", "public/ui.css", "public/ui.theme.css", "public/ui.js", ".gitignore", ".github/workflows/ci.yml", ".github/dependabot.yml"} {
 		if _, err := os.Stat(filepath.Join(proj, f)); err != nil {
 			t.Fatalf("missing %s", f)
 		}

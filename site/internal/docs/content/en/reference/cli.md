@@ -28,7 +28,7 @@ trilha version
 
 | Command | What it does |
 |---|---|
-| `new` | creates a project with `go.mod`, layout, home page, 404, one API route, `public/style.css` and `.gitignore`; runs `go mod tidy` and `gen` |
+| `new` | creates a project with `go.mod`, layout, home page, 404, one API route, `public/style.css`, `.gitignore`, a GitHub Actions workflow (`go mod verify`, `go vet`, tests, `gen --check`, `govulncheck`; Actions pinned by SHA, read-only token) and a `dependabot.yml` for `gomod` and `github-actions`; runs `go mod tidy` and `gen` |
 | `gen` | scans `app/` and writes `trilha_gen.go`; fails with one line per violated convention |
 | `generate` | writes one skeleton — a page, an API route or a component — in the folder the convention asks for |
 | `generate crud` | reads a struct and writes the whole thing: listing, create, edit, delete, a store — in memory or in SQL — and a test |

@@ -48,6 +48,12 @@ exit 0
 
 	must(t, os.MkdirAll(filepath.Join(dir, "cmd", "trilha"), 0o755))
 	must(t, os.MkdirAll(filepath.Join(dir, "scripts"), 0o755))
+	// O gerador de SBOM de verdade é testado em scripts/sbom; aqui ele só registra a chamada.
+	escreve(t, filepath.Join(dir, "scripts", "sbom.sh"), `#!/usr/bin/env bash
+echo "sbom.sh $*" >> "$RELEASE_LOG"
+mkdir -p "$2" && echo '{}' > "$2/trilha-$1.cdx.json"
+`)
+	must(t, os.Chmod(filepath.Join(dir, "scripts", "sbom.sh"), 0o755))
 	script, err := filepath.Abs(filepath.Join("scripts", "release.sh"))
 	must(t, err)
 	b, err := os.ReadFile(script)
@@ -61,6 +67,7 @@ exit 0
 	git(t, dir, "init", "-q", "-b", "main")
 	git(t, dir, "config", "user.email", "teste@exemplo.com")
 	git(t, dir, "config", "user.name", "Teste")
+	git(t, dir, "config", "user.signingkey", "") // a chave de quem roda os testes não entra
 	git(t, dir, "add", "-A")
 	git(t, dir, "commit", "-q", "-m", "base")
 	git(t, raiz, "init", "-q", "--bare", origin)
@@ -241,5 +248,37 @@ func must(t *testing.T, err error) {
 	t.Helper()
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Spec 191 (OWASP A03): a release verifica os módulos, gera o SBOM antes de escrever no
+// remoto e o anexa depois de criar a release.
+func TestReleaseVerificaEAnexaOSBOM(t *testing.T) {
+	dir, bin, _ := repoDeRelease(t)
+	out, ok := roda(t, dir, bin, "9.9.9")
+	if !ok {
+		t.Fatalf("a release falhou:\n%s", out)
+	}
+	i, j, k := strings.Index(out, "sbom.sh v9.9.9"), strings.Index(out, "gh release create v9.9.9"), strings.Index(out, "gh release upload v9.9.9")
+	if i < 0 || j < 0 || k < 0 || !(i < j && j < k) {
+		t.Fatalf("ordem esperada: sbom, create, upload (%d %d %d):\n%s", i, j, k, out)
+	}
+	if !strings.Contains(out, "--clobber") || !strings.Contains(out, "trilha-v9.9.9.cdx.json") && !strings.Contains(out, ".cdx.json") {
+		t.Fatalf("o upload não leva o SBOM:\n%s", out)
+	}
+}
+
+// A tag só é assinada quando a chave já está configurada; sem ela, anotada, e o script não
+// configura nada.
+func TestReleaseAssinaATagSoComChaveConfigurada(t *testing.T) {
+	dir, bin, _ := repoDeRelease(t)
+	out, ok := roda(t, dir, bin, "9.9.9", "--dry-run")
+	if !ok || !strings.Contains(out, "git tag -a v9.9.9") || strings.Contains(out, "git tag -s") {
+		t.Fatalf("sem chave deve anotar:\n%s", out)
+	}
+	git(t, dir, "config", "user.signingkey", "ABCDEF")
+	out, ok = roda(t, dir, bin, "9.9.9", "--dry-run")
+	if !ok || !strings.Contains(out, "git tag -s v9.9.9") {
+		t.Fatalf("com chave deve assinar:\n%s", out)
 	}
 }
