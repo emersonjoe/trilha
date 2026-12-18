@@ -417,6 +417,11 @@ In Trilha Cloud, select **Register project** and enter:
 
 ![Register project dialog](/docs/agentic-cloud/cloud-register-project.webp "The Cloud identifies the project; the checkout stays on the worker machine.")
 
+Next to the check command, the dialog warns that the sandbox has **no network by default**
+(trilha-cloud 0.24): a check that downloads dependencies fails until the destinations are listed
+under `allow:` in the agent manifest of the project's own repository. Section 22 below
+(*Sandbox network*) says where that lives and what to write.
+
 The same step can be automated:
 
 ```bash
@@ -436,7 +441,8 @@ secret, each with its own copy button.
 
 ![Add worker dialog](/docs/agentic-cloud/cloud-issue-key.webp "Picking the project fills in the install command and issues a worker key scoped to it.")
 
-Paste the command on the machine that will run the worker — it installs `trilha-runner`,
+Paste the command on the machine that will run the worker — it installs `trilha-runner` (pinned
+to v0.8.0 since trilha-cloud 0.24),
 `trilha-spec` and the Claude Code CLI, creates a dedicated `runner` system user, generates a
 deploy key and waits for it to be added to the repository, clones the checkout and starts a
 hardened `systemd` service that keeps the worker running:
@@ -1517,6 +1523,23 @@ The token needs **Pull requests: Read and write** and **Contents: Read and write
 the portal keeps working and the button is off, with the reason. It does not check that required
 reviews exist beyond what GitHub folds into `mergeable_state`, that the agent's code is correct
 (that is the reviewer's call) or what the diff contains.
+
+**Sandbox network (trilha-cloud 0.24).** The Cloud pins `trilha-runner` v0.8.0 in its
+`Dockerfile` and in `public/install/worker.sh`, and from 0.8.0 the worker's Docker sandbox denies
+the network by default — the [runner chapter](/learn/agentic-runner) shows how. The policy lives
+in the agent manifest of the project's own repository (`.trilha/agents/<name>`), not in the Cloud:
+the Cloud adds no network policy of its own, never writes `allow:` for a project and never writes
+`network: open`. To change what a run may reach, change the repository, through the usual review.
+
+- **What to write.** Under `allow:`, a `host` (port 443) or `host:port`, separated by commas. For
+  a Go project, start from `proxy.golang.org, sum.golang.org` and add only what a refused
+  destination names.
+- **What you see.** The run's details show the network mode and the destinations the proxy
+  refused, with the way out (list them under `allow:`). The same facts are in the run's evidence
+  (`stage: sandbox_network`).
+- **Coming from 0.23?** A project whose check downloads dependencies fails with a `403` from the
+  proxy until its manifest lists the destinations. Workers installed with `worker.sh` get runner
+  0.8.0 on their next install or upgrade.
 
 ### 23. Schedules, numbers and the agent's reports
 

@@ -3,6 +3,27 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); semantic
 versioning. This file is written in English only.
 
+## 0.168.2 — 2026-12-18
+
+Flaky test fixed at the cause (spec 193, #329); no runtime change.
+
+### Fixed
+
+- **`TestTarefaRodaForaDaRequisicao` waited for the wrong signal** (#329). It waited for the
+  document to become `pronto` and then expected the task fragment to say `Trilha-Poll: stop`, but
+  the example's handler marks the document, emits the webhook and only then returns, and the task
+  engine records `done` after that. The test now waits for the task to end in the engine. Proven by
+  widening that window locally: the old test failed with the CI message, the new one passed.
+
+### Changed
+
+- `actions/setup-go` 7.0.0 → 7.1.0 (pinned by SHA) in the repository workflows (#328) and in the
+  `ci.yml` that `trilha new` writes.
+- Site: the hands-on Cloud chapter follows trilha-cloud 0.24.0 — runner v0.8.0 pinned, the sandbox
+  has no network by default, the policy lives in the project's own agent manifest (`allow:`), what
+  the register dialog and the run details show, and the 403 a project gets until it lists its
+  destinations (en, pt-BR).
+
 ## 0.168.1 — 2026-12-17
 
 Security documentation (spec 192); no runtime change.

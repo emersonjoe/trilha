@@ -78,10 +78,21 @@ func TestTarefaRodaForaDaRequisicao(t *testing.T) {
 	// pessoa olha enquanto espera.
 	c.Get("/tarefas/" + tarefa).WantStatus(200).WantContains("progressbar")
 
-	ate(t, "o documento ficar pronto", func() bool {
-		d, _ := documentos.Um(id)
-		return d.Status == "pronto"
+	// Espera o fim da tarefa no motor, e não no documento: o handler marca o
+	// documento como pronto e ainda avisa os webhooks antes de voltar, e só
+	// depois o motor grava o fim. Esperar pelo documento abria essa janela, e
+	// o job do Windows caiu nela (#329).
+	motor := trilha.Use[*task.Tasks](c.app)
+	ate(t, "a tarefa terminar", func() bool {
+		st, err := motor.Get(context.Background(), tarefa)
+		return err == nil && !st.State.Live()
 	})
+	if st, _ := motor.Get(context.Background(), tarefa); st.State != task.Done {
+		t.Fatalf("a tarefa terminou como %q, não como done", st.State)
+	}
+	if d, _ := documentos.Um(id); d.Status != "pronto" {
+		t.Fatalf("a tarefa terminou e o documento ficou %q", d.Status)
+	}
 	// E terminada, a página para de perguntar.
 	fim := c.Get("/tarefas/" + tarefa + "?fragment=trilha-task")
 	fim.WantStatus(200)

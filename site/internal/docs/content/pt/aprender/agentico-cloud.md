@@ -418,6 +418,11 @@ No Trilha Cloud, selecione **Registrar projeto** e informe:
 
 ![Diálogo Registrar projeto](/docs/agentic-cloud/cloud-register-project.webp "O Cloud identifica o projeto; o checkout continua na máquina do worker.")
 
+Ao lado do comando de checagem, o diálogo avisa que o sandbox **não tem rede por padrão**
+(trilha-cloud 0.24): um check que baixa dependências falha até os destinos estarem listados em
+`allow:` no manifesto do agente, no repositório do próprio projeto. A seção 22, mais abaixo
+(*Rede do sandbox*), diz onde isso fica e o que escrever.
+
 O mesmo passo pode ser automatizado:
 
 ```bash
@@ -437,7 +442,8 @@ projeto escolhido e o segredo `tc_…`, cada um com seu próprio botão de copia
 
 ![Diálogo Adicionar worker](/docs/agentic-cloud/cloud-issue-key.webp "Escolher o projeto preenche o comando de instalação e emite uma chave de worker presa a ele.")
 
-Cole o comando na máquina que vai rodar o worker — ele instala o `trilha-runner`, o
+Cole o comando na máquina que vai rodar o worker — ele instala o `trilha-runner` (fixado
+na v0.8.0 desde o trilha-cloud 0.24), o
 `trilha-spec` e o CLI do Claude Code, cria um usuário de sistema `runner` dedicado, gera uma
 deploy key e espera ela ser cadastrada no repositório, clona o checkout e sobe um serviço
 `systemd` reforçado que mantém o worker rodando:
@@ -1532,6 +1538,24 @@ O token precisa de **Pull requests: Read and write** e **Contents: Read and writ
 portal continua funcionando e o botão fica desligado, com o motivo. O Cloud não confere se existem
 revisões obrigatórias além do que o GitHub já inclui no `mergeable_state`, nem se o código do
 agente está certo (isso é decisão de quem revisa), nem o conteúdo do diff.
+
+**Rede do sandbox (trilha-cloud 0.24).** O Cloud fixa o `trilha-runner` v0.8.0 no
+`Dockerfile` e no `public/install/worker.sh`, e a partir da 0.8.0 o sandbox Docker do worker nega
+a rede por padrão — o [capítulo do runner](/pt/aprender/agentico-runner) mostra como. A política
+fica no manifesto do agente, no repositório do próprio projeto (`.trilha/agents/<nome>`), e não no
+Cloud: o Cloud não acrescenta política de rede própria, nunca escreve `allow:` por um projeto e
+nunca escreve `network: open`. Para mudar o que uma execução alcança, mude o repositório, pela
+revisão de sempre.
+
+- **O que escrever.** Em `allow:`, um `host` (porta 443) ou `host:porta`, separados por vírgula.
+  Num projeto Go, comece por `proxy.golang.org, sum.golang.org` e acrescente só o que um destino
+  recusado nomear.
+- **O que você vê.** Os detalhes da execução mostram o modo de rede e os destinos que o proxy
+  recusou, com a saída (listá-los em `allow:`). Os mesmos fatos estão na evidência da execução
+  (`stage: sandbox_network`).
+- **Vindo da 0.23?** Um projeto cujo check baixa dependências falha com `403` do proxy até o
+  manifesto listar os destinos. Workers instalados com `worker.sh` recebem o runner 0.8.0 na
+  próxima instalação ou atualização.
 
 ### 23. Agendas, números e os relatórios do agente
 
