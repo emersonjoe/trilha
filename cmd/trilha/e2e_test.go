@@ -1582,7 +1582,7 @@ func TestMCPServerE2E(t *testing.T) {
 		t.Fatalf("trilha mcp, 2026-07-28: %v", err)
 	}
 	replies := strings.Split(strings.TrimSpace(string(mout)), "\n")
-	if len(replies) != 2 || !strings.Contains(replies[0], `"supportedVersions":["2026-07-28","2025-03-26"]`) ||
+	if len(replies) != 2 || !strings.Contains(replies[0], `"supportedVersions":["2026-07-28","2025-11-25","2025-06-18","2025-03-26"]`) ||
 		!strings.Contains(replies[1], `"resultType":"complete"`) || !strings.Contains(replies[1], `"isError":false`) {
 		t.Fatalf("trilha mcp, 2026-07-28:\n%s", mout)
 	}
@@ -1669,7 +1669,15 @@ func devMCPE2E(t *testing.T, ctx context.Context, cli, proj string) {
 	call := func(tool, args string) string {
 		t.Helper()
 		body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"` + tool + `","arguments":` + args + `}}`
-		resp, err := http.Post(mcpURL, "application/json", strings.NewReader(body))
+		req, err := http.NewRequest(http.MethodPost, mcpURL, strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("MCP-Protocol-Version", "2026-07-28")
+		req.Header.Set("Mcp-Method", "tools/call")
+		req.Header.Set("Mcp-Name", tool)
+		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}

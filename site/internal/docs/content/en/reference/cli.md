@@ -138,8 +138,8 @@ supervisor, not to the app, so it does not exist in the binary `trilha build` pr
 
 ### The running app as MCP tools
 
-The same supervisor answers MCP on `/_trilha/mcp` (Streamable HTTP, both revisions of
-[`ai/mcp`](/reference/mcp#two-eras-2026-07-28-and-2025-03-26)), for the coding agent that has
+The same supervisor answers MCP on `/_trilha/mcp` (Streamable HTTP, every revision of
+[`ai/mcp`](/reference/mcp#server)), for the coding agent that has
 no view of your terminal:
 
 ```text

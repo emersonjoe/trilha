@@ -139,8 +139,8 @@ existe no binário que o `trilha build` produz — veja
 
 ### O app rodando como ferramentas MCP
 
-O mesmo supervisor responde MCP em `/_trilha/mcp` (Streamable HTTP, as duas revisões do
-[`ai/mcp`](/pt/referencia/mcp#duas-eras-2026-07-28-e-2025-03-26)), para o agente de código que
+O mesmo supervisor responde MCP em `/_trilha/mcp` (Streamable HTTP, todas as revisões do
+[`ai/mcp`](/pt/referencia/mcp#servidor)), para o agente de código que
 não vê o seu terminal:
 
 ```text

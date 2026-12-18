@@ -4,8 +4,8 @@ description: Cliente e servidor do Model Context Protocol (stdio e Streamable HT
 ---
 
 `import "github.com/emersonjoe/trilha/ai/mcp"` — JSON-RPC 2.0, sem dependências externas. O
-servidor atende as revisões `2026-07-28` e `2025-03-26` (veja [Duas eras](#duas-eras-2026-07-28-e-2025-03-26));
-o cliente abre com `2025-03-26`. Cobre o recurso *tools* (listar e chamar).
+servidor fala MCP `2026-07-28` e, para clientes antigos, `2025-11-25`, `2025-06-18` e
+`2025-03-26`; o cliente pede `2025-03-26`. Cobre a capacidade *tools* (listar e chamar).
 
 ## trilha mcp — o projeto como ferramentas
 
@@ -152,48 +152,38 @@ func (s *Server) Handler() http.Handler                  // fora do Trilha
 func (s *Server) ServeStdio(ctx, r io.Reader, w io.Writer) error
 ```
 
-Métodos atendidos: `initialize`, `ping`, `tools/list`, `tools/call`; notificações são
-aceitas sem resposta (`202`). Em HTTP, `initialize` emite `Mcp-Session-Id`; mensagens sem
-sessão válida recebem `404`; sessões expiram após `SessionTTL` (1 h) sem uso. Só `POST` é
-aceito (`405` com `Allow: POST` para o resto). Corpo limitado a 4 MiB.
+O servidor é **de duas eras**: o jeito como o cliente abre decide como ele é atendido, pedido a
+pedido, no mesmo endereço ou processo (`SupportedVersions()` lista as revisões, da mais nova para
+a mais antiga).
+
+- **`2026-07-28`, sem sessão.** Um pedido cujo `_meta` traz
+  `io.modelcontextprotocol/protocolVersion` e `io.modelcontextprotocol/clientCapabilities` (ou
+  `server/discover`, ou um `MCP-Protocol-Version: 2026-07-28` em HTTP) é atendido sozinho: sem
+  `initialize`, sem `Mcp-Session-Id` emitido ou lido. Métodos: `server/discover`, `tools/list`,
+  `tools/call`. Todo resultado traz `resultType: "complete"` e o nome e a versão do servidor no
+  `_meta`; `server/discover` e `tools/list` trazem `ttlMs` e `cacheScope` — `private` e `0`
+  quando as ferramentas dependem de quem chama, como no [`FromRoutes`](#a-sua-api-como-ferramentas).
+  `_meta` ausente ou malformado é `-32602`; revisão que o servidor não fala é `-32022` com
+  `supported` e `requested`. Em HTTP os cabeçalhos `MCP-Protocol-Version`, `Mcp-Method` e, no
+  `tools/call`, `Mcp-Name` (puro ou `=?base64?…?=`) são obrigatórios e precisam dizer o que o corpo
+  diz, como todo `Mcp-Param-*` de parâmetro cujo esquema tem `x-mcp-header`; senão `400` com
+  `-32020` (HeaderMismatch) antes de qualquer ferramenta rodar. Erros respondem `400`, método
+  desconhecido `404` com `-32601`. Sem sessão para segurar, um cabeçalho `Origin` com outro host
+  é recusado com `403` (a proteção contra DNS rebinding); hosts MCP não mandam `Origin` e não são
+  afetados.
+- **`2025-11-25`, `2025-06-18`, `2025-03-26`, com `initialize`.** A revisão pedida é a
+  respondida; uma que o servidor não conhece recebe `2025-11-25`. Métodos: `initialize`, `ping`,
+  `tools/list`, `tools/call`; as respostas são byte a byte as das versões anteriores. Em HTTP,
+  `initialize` emite `Mcp-Session-Id`; mensagens sem sessão válida recebem `404`; sessões expiram
+  após `SessionTTL` (1 h) sem uso; um cabeçalho `MCP-Protocol-Version` com revisão que o servidor
+  não fala é `400`.
+
+Notificações são aceitas sem resposta (`202`). Só `POST` é aceito (`405` com `Allow: POST` para o
+resto). Corpo limitado a 4 MiB. Fora: resources, prompts, `subscriptions/listen`, a extensão de
+tarefas, respostas SSE.
 
 Erros e pânicos de ferramentas viram resultado com `isError: true`, como manda o protocolo;
 ferramenta desconhecida é erro JSON-RPC `-32602`.
-
-### Duas eras: 2026-07-28 e 2025-03-26
-
-Todo servidor construído aqui (`NewServer`, `FromRoutes`, `trilha mcp`, o servidor de
-documentação) é um servidor de *duas eras*, como a revisão 2026-07-28 descreve: o jeito como o
-cliente abre decide a semântica, e os dois tipos de cliente podem falar com o mesmo processo.
-
-- **2025-03-26**: `initialize` responde `protocolVersion: "2025-03-26"` seja qual for o pedido,
-  depois `ping`, `tools/list`, `tools/call`. Essas respostas são, byte a byte, as da 0.168; um
-  teste as prende a goldens gravados.
-- **2026-07-28**, sem `initialize`: toda requisição leva
-  `io.modelcontextprotocol/protocolVersion` e `io.modelcontextprotocol/clientCapabilities` (um
-  objeto) em `params._meta`. O servidor responde `server/discover` (`supportedVersions`
-  `["2026-07-28","2025-03-26"]`, capacidade `tools`), `tools/list` e `tools/call`. Todo
-  resultado leva `resultType: "complete"` e `_meta["io.modelcontextprotocol/serverInfo"]`;
-  `tools/call` sempre diz `isError`; `server/discover` e `tools/list` levam `ttlMs: 3600000` e
-  `cacheScope: "public"`, menos o `tools/list` que depende de quem chama (`FromRoutes`), que
-  responde `ttlMs: 0`.
-
-`ProtocolVersion` (`"2025-03-26"`) é a revisão do `initialize`; `ModernVersions`
-(`[]string{"2026-07-28"}`) lista as revisões atendidas sem ele.
-
-| O que chega | Resposta |
-|---|---|
-| `_meta` sem a versão, versão que não é texto, capacidades ausentes ou que não são objeto | `-32602` |
-| uma versão que este servidor não conhece | `-32022` *Unsupported protocol version*, com `data.supported` e `data.requested` |
-| `2025-03-26` no `_meta` | `-32602`: essa revisão se negocia com `initialize` |
-| `tools/call` com `arguments` que não é objeto, sem `name`, ou ferramenta que quem chama não vê | `-32602` |
-| `ping`, `logging/setLevel` e qualquer outro método | `-32601` (`ping` saiu na 2026-07-28) |
-
-Em Streamable HTTP uma requisição 2026-07-28 não precisa de `Mcp-Session-Id` e nenhum é
-emitido: a versão viaja em toda mensagem. As regras da 2025-03-26 acima (sessão vinda do
-`initialize`, `404` sem ela) não mudam. Não implementado, opcional para um servidor só de
-ferramentas: paginação do `tools/list` (uma página), `subscriptions/listen`, requisições de
-várias voltas, a extensão de tasks e log por requisição.
 
 ## A sua API como ferramentas
 

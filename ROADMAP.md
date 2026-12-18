@@ -429,7 +429,7 @@ receita de Docker sem `golang:1.22`, dependências dos módulos opcionais, `:whe
 #327); a causa da recusa do `Callback` do OIDC chega ao app (#323). Nos outros repositórios:
 `trilha-cloud`, `trilha-runner` e `trilha-spec` na última tag do `trilha` e com Dependabot.
 154. **Bloco B — desenho**: saída de rede negada por padrão no sandbox do `trilha-runner`; MCP
-`2026-07-28` no `ai/mcp` e no `trilha mcp`; subir o piso para Go 1.26 (**decisão do dono**, muda o
+`2026-07-28` no `ai/mcp` e no `trilha mcp` (**entregue na 0.169.0**, spec 194, sem o `Client` na revisão nova); subir o piso para Go 1.26 (**decisão do dono**, muda o
 princípio III), com `os.Root` e `Sec-Fetch-Site` antes do token no CSRF; documentação versionada
 no binário e MCP de desenvolvimento; cadeia de suprimento no `trilha new` (SBOM, tag assinada,
 Actions por SHA; **entregue na 0.168.0**, spec 191, sem a assinatura da tag, que espera a chave do dono); `SECURITY-MODEL.md` mapeado ao OWASP Top 10:2025 e ao Agentic Top 10 (**entregue na 0.168.1**, spec 192).

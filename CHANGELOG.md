@@ -28,29 +28,33 @@ The documentation of the installed version in the binary, and an MCP endpoint on
 - `site/manual`: the package that gives code outside the site the embedded pages (`Pages`,
   `Find`, `Search`, `Tools`).
 
-## 0.169.0 — unreleased
+## 0.169.0 — 2026-12-18
 
-MCP revision 2026-07-28 in `ai/mcp` (spec 194, roadmap item B2).
+MCP 2026-07-28 in `ai/mcp` (spec 194, #331).
 
 ### Added
 
-- **Every MCP server built with `ai/mcp` is dual-era.** A client of revision 2026-07-28 opens
-  without `initialize`: each request carries `io.modelcontextprotocol/protocolVersion` and
-  `io.modelcontextprotocol/clientCapabilities` in `params._meta`, and the server answers
-  `server/discover` (`supportedVersions` `["2026-07-28","2025-03-26"]`), `tools/list` and
-  `tools/call` with `resultType`, `serverInfo` in `_meta` and the caching hints (`ttlMs`,
-  `cacheScope`; `ttlMs: 0` on a per-caller `FromRoutes` list). Unknown version: `-32022` with
-  `supported`/`requested`; missing or malformed `_meta`, or `arguments` that is not an object:
-  `-32602`; `ping` and every other method: `-32601`. Applies to `NewServer`, `FromRoutes`,
-  `trilha mcp` and the documentation server. Ported from trilha-spec 0.4.2, without importing it.
-- `mcp.ModernVersions` (`[]string{"2026-07-28"}`).
-- Over Streamable HTTP a 2026-07-28 request needs no `Mcp-Session-Id` and gets none.
+- **The MCP server speaks revision 2026-07-28 next to 2025-11-25, 2025-06-18 and 2025-03-26.**
+  A request whose `_meta` carries the protocol version and client capabilities (or
+  `server/discover`) is served statelessly — no `initialize`, no `Mcp-Session-Id` — with
+  `server/discover`, `tools/list` and `tools/call`, `resultType` on every result, `serverInfo` in
+  `_meta` and caching hints (`private`, `ttlMs: 0` when the tools depend on the caller, as with
+  `FromRoutes`). Over Streamable HTTP the mirrored headers (`MCP-Protocol-Version`, `Mcp-Method`,
+  `Mcp-Name`, `Mcp-Param-*` from `x-mcp-header`) must match the body, or `400` with `-32020`
+  before any tool runs; an `Origin` naming another host is `403`. `trilha mcp` gets the same over
+  stdio. `mcp.SupportedVersions()` lists the revisions.
 
-### Unchanged
+### Changed
 
-- `initialize` still answers `2025-03-26`, and every 2025-03-26 answer is byte for byte what
-  0.168.2 answered (goldens recorded before the change). The client still opens with
-  `initialize` 2025-03-26.
+- `initialize` now answers the revision the client asked for when it is one of the three older
+  ones, and `2025-11-25` otherwise (it answered `2025-03-26` to everyone). Answers to a
+  `2025-03-26` client are byte for byte the same. A session request whose `MCP-Protocol-Version`
+  names a revision the server does not speak is `400`.
+
+### Known gaps
+
+- `Origin` is not validated on the `initialize`-based path (#332). The `Client` still dials with
+  `initialize` and `2025-03-26`.
 
 ## 0.168.2 — 2026-12-18
 

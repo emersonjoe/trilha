@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"html"
 	"io"
 	"log/slog"
@@ -1284,6 +1285,67 @@ func TestAPIComoFerramentasMCP(t *testing.T) {
 	if !res.IsError || !strings.Contains(res.Text(), "404") && !strings.Contains(res.Text(), "Not Found") {
 		t.Fatalf("esperava o 404 da rota: %+v", res)
 	}
+}
+
+// MCP 2026-07-28 na mesma rota /mcp: um cliente da revisão nova descobre,
+// lista e chama sem initialize e sem sessão, com a versão no _meta de cada
+// pedido e os cabeçalhos que a espelham. O cliente antigo do teste acima
+// continua funcionando no mesmo endereço.
+func TestMCPRevisaoNovaSemSessao(t *testing.T) {
+	c := newClient(t, "prod")
+	hs := httptest.NewServer(c.app.Handler())
+	defer hs.Close()
+	meta := `"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"teste","version":"1"},"io.modelcontextprotocol/clientCapabilities":{}}`
+	pede := func(metodo, nome, params string) (*http.Response, map[string]any) {
+		t.Helper()
+		corpo := `{"jsonrpc":"2.0","id":1,"method":"` + metodo + `","params":{` + params + meta + `}}`
+		req, _ := http.NewRequest("POST", hs.URL+"/mcp", strings.NewReader(corpo))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json, text/event-stream")
+		req.Header.Set("MCP-Protocol-Version", "2026-07-28")
+		req.Header.Set("Mcp-Method", metodo)
+		if nome != "" {
+			req.Header.Set("Mcp-Name", nome)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		var r map[string]any
+		_ = json.NewDecoder(res.Body).Decode(&r)
+		return res, r
+	}
+
+	res, r := pede("server/discover", "", "")
+	if res.StatusCode != 200 || res.Header.Get("Mcp-Session-Id") != "" {
+		t.Fatalf("discover: %d sessão=%q %v", res.StatusCode, res.Header.Get("Mcp-Session-Id"), r)
+	}
+	// O que o servidor anuncia é o que o pacote diz que fala, a nova primeiro.
+	if v, quero := fmt.Sprint(r["result"].(map[string]any)["supportedVersions"]), fmt.Sprint(mcp.SupportedVersions()); v != quero || mcp.SupportedVersions()[0] != "2026-07-28" {
+		t.Fatalf("versões: %s, quero %s", v, quero)
+	}
+
+	// As ferramentas dependem de quem pergunta, então a lista é privada e
+	// não fica em cache.
+	_, r = pede("tools/list", "", "")
+	lista := r["result"].(map[string]any)
+	if lista["cacheScope"] != "private" || lista["ttlMs"].(float64) != 0 || len(lista["tools"].([]any)) != 4 {
+		t.Fatalf("tools/list: %v", lista)
+	}
+
+	res, r = pede("tools/call", "postApiPosts", `"name":"postApiPosts","arguments":{"title":"Via MCP novo","body":"b"},`)
+	if res.StatusCode != 200 || r["result"].(map[string]any)["isError"] != false {
+		t.Fatalf("tools/call: %d %v", res.StatusCode, r)
+	}
+	c.Get("/api/posts/via-mcp-novo").WantStatus(200).WantContains(`"title":"Via MCP novo"`)
+
+	// O cabeçalho que diverge do corpo é recusado antes de a rota rodar.
+	res, r = pede("tools/call", "getApiPosts", `"name":"deleteApiPostsId","arguments":{"id":"via-mcp-novo"},`)
+	if res.StatusCode != 400 || r["error"].(map[string]any)["code"].(float64) != -32020 {
+		t.Fatalf("cabeçalho divergente: %d %v", res.StatusCode, r)
+	}
+	c.Get("/api/posts/via-mcp-novo").WantStatus(200)
 }
 
 // #268 — a tela de coleta declara `var Offline = true`, e é isso que o

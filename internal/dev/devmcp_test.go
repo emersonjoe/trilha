@@ -35,6 +35,7 @@ func call(t *testing.T, s *Server, tool, args string) (string, bool) {
 	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{` + devMeta + `,"name":"` + tool + `","arguments":` + args + `}}`
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "http://localhost:3000"+MCPPath, strings.NewReader(body))
+	modernHeaders(req)
 	req.RemoteAddr = "127.0.0.1:50000"
 	s.serveHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -59,6 +60,7 @@ func TestDevMCPTools(t *testing.T) {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:3000"+MCPPath,
 		strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{`+devMeta+`}}`))
+	modernHeaders(req)
 	req.RemoteAddr = "127.0.0.1:50000"
 	s.serveHTTP(rec, req)
 	for _, name := range []string{`"list_routes"`, `"get_errors"`, `"get_logs"`, `"extra"`} {
@@ -170,6 +172,7 @@ func TestDevMCPOnlyFromThisMachine(t *testing.T) {
 	} {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest(http.MethodPost, c.url+MCPPath, strings.NewReader(body))
+		modernHeaders(req)
 		req.RemoteAddr = c.remote
 		if c.origin != "" {
 			req.Header.Set("Origin", c.origin)
@@ -192,5 +195,22 @@ func TestRedact(t *testing.T) {
 		if got := redact(in); got != want {
 			t.Errorf("redact(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// modernHeaders mirrors the body into the headers MCP 2026-07-28 requires over
+// HTTP: the revision, the method and, for tools/call, the tool name.
+func modernHeaders(req *http.Request) {
+	b, _ := io.ReadAll(req.Body)
+	req.Body = io.NopCloser(bytes.NewReader(b))
+	var m struct {
+		Method string
+		Params struct{ Name string }
+	}
+	_ = json.Unmarshal(b, &m)
+	req.Header.Set("MCP-Protocol-Version", "2026-07-28")
+	req.Header.Set("Mcp-Method", m.Method)
+	if m.Params.Name != "" {
+		req.Header.Set("Mcp-Name", m.Params.Name)
 	}
 }

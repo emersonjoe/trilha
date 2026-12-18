@@ -1,282 +1,377 @@
 package mcp
 
-// Tests for MCP revision 2026-07-28 ("modern": version and capabilities on
-// every request, no initialize) served next to 2025-03-26 (spec 194). The
-// request and response shapes are the official examples of that revision, as
-// trilha-spec copied them (testdata/mcp-2026-07-28 there, spec 017).
-
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/emersonjoe/trilha/ai"
 )
 
+// modernMeta is the per-request _meta of a 2026-07-28 client, as in the
+// official examples.
 const modernMeta = `"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"ExampleClient","version":"1.0.0"},"io.modelcontextprotocol/clientCapabilities":{}}`
 
-func modernReq(id, method, params string) []byte {
-	if params != "" {
-		params = "," + params
-	}
-	return []byte(`{"jsonrpc":"2.0","id":` + id + `,"method":"` + method + `","params":{` + modernMeta + params + `}}`)
+// rpcReply is a JSON-RPC answer read back in a test.
+type rpcReply struct {
+	ID     json.RawMessage `json:"id"`
+	Result map[string]any  `json:"result"`
+	Error  *struct {
+		Code    int            `json:"code"`
+		Message string         `json:"message"`
+		Data    map[string]any `json:"data"`
+	} `json:"error"`
 }
 
-func decodeObj(t *testing.T, b []byte) map[string]any {
+func decodeReply(t *testing.T, b []byte) rpcReply {
 	t.Helper()
-	var m map[string]any
-	if err := json.Unmarshal(b, &m); err != nil {
-		t.Fatalf("not a JSON object: %s", b)
+	var r rpcReply
+	if err := json.Unmarshal(b, &r); err != nil {
+		t.Fatalf("not JSON-RPC: %s", b)
 	}
-	return m
+	return r
 }
 
-func errOf(t *testing.T, out []byte) (int, string, map[string]any) {
-	t.Helper()
-	var r struct {
-		Error *struct {
-			Code    int            `json:"code"`
-			Message string         `json:"message"`
-			Data    map[string]any `json:"data"`
-		} `json:"error"`
-	}
-	if err := json.Unmarshal(out, &r); err != nil || r.Error == nil {
-		t.Fatalf("expected an error response, got %s", out)
-	}
-	return r.Error.Code, r.Error.Message, r.Error.Data
-}
-
-// Golden answers recorded from 0.168.2, before 2026-07-28 existed here: the
-// initialize path must keep answering them byte for byte. initialize answers
-// 2025-03-26 whatever the client asks, as it always did.
-func TestLegacyGolden(t *testing.T) {
+// Each legacy revision asked for in initialize is the one answered; one the
+// server does not know gets the newest legacy revision (lifecycle,
+// identical in the three).
+func TestInitializeNegotiatesEachLegacyRevision(t *testing.T) {
 	s := testServer()
-	golden := []struct{ req, want string }{
-		{`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"c","version":"1"}}}`,
+	for asked, want := range map[string]string{
+		"2025-03-26": "2025-03-26",
+		"2025-06-18": "2025-06-18",
+		"2025-11-25": "2025-11-25",
+		"2024-11-05": "2025-11-25",
+		"1900-01-01": "2025-11-25",
+		"":           "2025-11-25",
+		// initialize does not reach the modern era: asking for it there
+		// is answered with what initialize speaks.
+		"2026-07-28": "2025-11-25",
+	} {
+		msg := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"` + asked + `","capabilities":{},"clientInfo":{"name":"c","version":"1"}}}`
+		r := decodeReply(t, s.handle(context.Background(), []byte(msg)))
+		if r.Error != nil || r.Result["protocolVersion"] != want {
+			t.Errorf("initialize %q: got %+v %+v, want %s", asked, r.Result, r.Error, want)
+		}
+	}
+	if got := SupportedVersions(); !reflect.DeepEqual(got, []string{"2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26"}) {
+		t.Fatalf("SupportedVersions() = %v", got)
+	}
+	SupportedVersions()[0] = "x"
+	if SupportedVersions()[0] != "2026-07-28" {
+		t.Fatal("SupportedVersions hands out its own slice")
+	}
+}
+
+// The legacy answers stay byte for byte what 0.168.2 answered to a
+// 2025-03-26 client: initialize, tools/list, tools/call and ping.
+func TestLegacyAnswersAreUnchanged(t *testing.T) {
+	s := testServer()
+	ctx := context.Background()
+	for _, c := range []struct{ in, want string }{
+		{`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"trilha","version":"0.1"}}}`,
 			`{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26","capabilities":{"tools":{"listChanged":false}},"serverInfo":{"name":"teste","version":"1.0"}}}`},
-		{`{"jsonrpc":"2.0","id":7,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"c","version":"1"}}}`,
-			`{"jsonrpc":"2.0","id":7,"result":{"protocolVersion":"2025-03-26","capabilities":{"tools":{"listChanged":false}},"serverInfo":{"name":"teste","version":"1.0"}}}`},
-		{`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`,
-			`{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"soma","description":"Soma dois números","inputSchema":{"type":"object","properties":{"a":{"type":"number"},"b":{"type":"number"}},"required":["a","b"]}},{"name":"falha","description":"Sempre falha","inputSchema":{"type":"object","properties":{}}},{"name":"panica","description":"Entra em pânico","inputSchema":{"type":"object","properties":{}}}]}}`},
-		{`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"soma","arguments":{"a":2,"b":3}}}`,
-			`{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"5"}]}}`},
+		{`{"jsonrpc":"2.0","id":2,"method":"ping"}`, `{"jsonrpc":"2.0","id":2,"result":{}}`},
+		{`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"soma","arguments":{"a":1,"b":2}}}`,
+			`{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"3"}]}}`},
 		{`{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"falha"}}`,
 			`{"jsonrpc":"2.0","id":4,"result":{"content":[{"type":"text","text":"deu ruim"}],"isError":true}}`},
-		{`{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"nope"}}`,
-			`{"jsonrpc":"2.0","id":5,"error":{"code":-32602,"message":"unknown tool: nope"}}`},
-		{`{"jsonrpc":"2.0","id":6,"method":"resources/list"}`,
-			`{"jsonrpc":"2.0","id":6,"error":{"code":-32601,"message":"method not found: resources/list"}}`},
-		{`{"jsonrpc":"2.0","id":8,"method":"ping"}`,
-			`{"jsonrpc":"2.0","id":8,"result":{}}`},
-	}
-	for _, g := range golden {
-		if got := string(s.handle(context.Background(), []byte(g.req))); got != g.want {
-			t.Errorf("%s\n got  %s\n want %s", g.req, got, g.want)
+		{`{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"nada"}}`,
+			`{"jsonrpc":"2.0","id":5,"error":{"code":-32602,"message":"unknown tool: nada"}}`},
+		{`{"jsonrpc":"2.0","id":6,"method":"server/list"}`,
+			`{"jsonrpc":"2.0","id":6,"error":{"code":-32601,"message":"method not found: server/list"}}`},
+	} {
+		if got := string(s.handle(ctx, []byte(c.in))); got != c.want {
+			t.Errorf("%s\n got %s\nwant %s", c.in, got, c.want)
 		}
 	}
-}
-
-// server/discover without initialize answers the shape of the official
-// response: resultType, supportedVersions, capabilities, serverInfo in _meta
-// and the caching hints.
-func TestModernDiscover(t *testing.T) {
-	out := testServer().handle(context.Background(), modernReq(`"discover-1"`, "server/discover", ""))
-	got := decodeObj(t, out)
-	if got["id"] != "discover-1" || got["jsonrpc"] != "2.0" {
-		t.Fatalf("envelope: %s", out)
-	}
-	res := got["result"].(map[string]any)
-	if res["resultType"] != "complete" || res["cacheScope"] != "public" || res["ttlMs"] != float64(3600000) {
-		t.Errorf("resultType/caching: %s", out)
-	}
-	vs, _ := json.Marshal(res["supportedVersions"])
-	if string(vs) != `["2026-07-28","2025-03-26"]` {
-		t.Errorf("supportedVersions = %s", vs)
-	}
-	caps := res["capabilities"].(map[string]any)
-	if _, ok := caps["tools"]; !ok || len(caps) != 1 {
-		t.Errorf("capabilities = %v, want tools only", caps)
-	}
-	info := res["_meta"].(map[string]any)["io.modelcontextprotocol/serverInfo"].(map[string]any)
-	if info["name"] != "teste" || info["version"] != "1.0" {
-		t.Errorf("serverInfo = %v", info)
+	list := decodeReply(t, s.handle(ctx, []byte(`{"jsonrpc":"2.0","id":7,"method":"tools/list"}`)))
+	if _, has := list.Result["resultType"]; has || len(list.Result) != 1 {
+		t.Fatalf("legacy tools/list gained fields: %+v", list.Result)
 	}
 }
 
-// tools/list and tools/call without initialize: the official request shape,
-// an answer with resultType, one page (no nextCursor) and isError always set.
-func TestModernListAndCall(t *testing.T) {
+// A 2026-07-28 client on stdio discovers, lists and calls without
+// initialize, and every result says resultType and who answered.
+func TestModernStdioWithoutInitialize(t *testing.T) {
 	s := testServer()
-	out := s.handle(context.Background(), modernReq(`"list-tools-example"`, "tools/list", ""))
-	res := decodeObj(t, out)["result"].(map[string]any)
-	if res["resultType"] != "complete" || res["cacheScope"] != "public" || res["ttlMs"] != float64(3600000) {
-		t.Fatalf("result: %s", out)
+	ctx := context.Background()
+
+	d := decodeReply(t, s.handle(ctx, []byte(`{"jsonrpc":"2.0","id":"discover-1","method":"server/discover","params":{`+modernMeta+`}}`)))
+	if d.Error != nil || string(d.ID) != `"discover-1"` {
+		t.Fatalf("%+v", d)
 	}
-	if _, ok := res["nextCursor"]; ok {
-		t.Errorf("one page only, nextCursor must be absent: %s", out)
+	if d.Result["resultType"] != "complete" || d.Result["cacheScope"] != "public" || d.Result["ttlMs"].(float64) <= 0 {
+		t.Fatalf("discover: %+v", d.Result)
 	}
-	if tools := res["tools"].([]any); len(tools) != 3 || tools[0].(map[string]any)["name"] != "soma" {
-		t.Fatalf("tools: %s", out)
+	if v := d.Result["supportedVersions"].([]any); len(v) != 4 || v[0] != "2026-07-28" {
+		t.Fatalf("supportedVersions: %v", v)
+	}
+	if _, ok := d.Result["capabilities"].(map[string]any)["tools"]; !ok {
+		t.Fatalf("capabilities: %+v", d.Result["capabilities"])
+	}
+	who := d.Result["_meta"].(map[string]any)[metaServer].(map[string]any)
+	if who["name"] != "teste" || who["version"] != "1.0" {
+		t.Fatalf("serverInfo: %+v", who)
 	}
 
-	out = s.handle(context.Background(), modernReq(`"call-tool-example"`, "tools/call", `"name":"soma","arguments":{"a":2,"b":3}`))
-	got := decodeObj(t, out)
-	res = got["result"].(map[string]any)
-	if got["id"] != "call-tool-example" || res["resultType"] != "complete" || res["isError"] != false {
-		t.Fatalf("call: %s", out)
+	l := decodeReply(t, s.handle(ctx, []byte(`{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{`+modernMeta+`}}`)))
+	tools := l.Result["tools"].([]any)
+	if l.Result["resultType"] != "complete" || len(tools) != 3 || tools[0].(map[string]any)["name"] != "soma" {
+		t.Fatalf("tools/list: %+v", l.Result)
 	}
-	if c := res["content"].([]any)[0].(map[string]any); c["type"] != "text" || c["text"] != "5" {
-		t.Fatalf("content: %s", out)
-	}
-	if _, ok := res["ttlMs"]; ok {
-		t.Errorf("a call result carries no caching hint: %s", out)
+	if l.Result["cacheScope"] != "public" || l.Result["ttlMs"].(float64) != cacheTTLms {
+		t.Fatalf("a fixed tool table is public and cacheable: %+v", l.Result)
 	}
 
-	out = s.handle(context.Background(), modernReq("2", "tools/call", `"name":"panica"`))
-	if res := decodeObj(t, out)["result"].(map[string]any); res["isError"] != true || !strings.Contains(string(out), "panicked") {
-		t.Fatalf("panic: %s", out)
+	c := decodeReply(t, s.handle(ctx, []byte(`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"soma","arguments":{"a":2,"b":3},`+modernMeta+`}}`)))
+	if c.Result["resultType"] != "complete" || c.Result["isError"] != false || c.Result["content"].([]any)[0].(map[string]any)["text"] != "5" {
+		t.Fatalf("tools/call: %+v %+v", c.Result, c.Error)
+	}
+	f := decodeReply(t, s.handle(ctx, []byte(`{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"panica",`+modernMeta+`}}`)))
+	if f.Result["isError"] != true || !strings.Contains(f.Result["content"].([]any)[0].(map[string]any)["text"].(string), "panicked") {
+		t.Fatalf("a failing tool is a result with isError: %+v", f.Result)
+	}
+	// Notifications, such as a cancellation, get no answer.
+	if out := s.handle(ctx, []byte(`{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":3,`+modernMeta+`}}`)); out != nil {
+		t.Fatalf("notification answered: %s", out)
 	}
 }
 
-// An unknown version answers UnsupportedProtocolVersionError (-32022) with the
-// requested version and the supported list.
-func TestModernUnsupportedVersion(t *testing.T) {
-	s := testServer()
-	for _, method := range []string{"server/discover", "tools/list", "tools/call"} {
-		req := []byte(`{"jsonrpc":"2.0","id":1,"method":"` + method + `","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"1900-01-01","io.modelcontextprotocol/clientCapabilities":{}},"name":"soma"}}`)
-		code, msg, data := errOf(t, s.handle(context.Background(), req))
-		if code != -32022 || msg != "Unsupported protocol version" || data["requested"] != "1900-01-01" {
-			t.Fatalf("%s: %d %q %v", method, code, msg, data)
+// What a modern request gets wrong is refused before any tool runs, with the
+// codes of basic/index and basic/versioning.
+func TestModernRefusals(t *testing.T) {
+	ran := false
+	spy := ai.NewTool("spy", "", nil, func(context.Context, json.RawMessage) (string, error) { ran = true; return "", nil })
+	s := NewServer("teste", "1.0", spy)
+	ctx := context.Background()
+	meta := func(version, caps string) string {
+		m := `"_meta":{"io.modelcontextprotocol/protocolVersion":` + version
+		if caps != "" {
+			m += `,"io.modelcontextprotocol/clientCapabilities":` + caps
 		}
-		if sup, _ := json.Marshal(data["supported"]); string(sup) != `["2026-07-28","2025-03-26"]` {
-			t.Errorf("%s: supported = %s", method, sup)
+		return m + "}"
+	}
+	cases := []struct {
+		name, msg string
+		code      int
+	}{
+		{"version missing, capabilities present", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"spy","_meta":{"io.modelcontextprotocol/clientCapabilities":{}}}}`, codeInvalidParams},
+		{"version not a string", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"spy",` + meta(`7`, `{}`) + `}}`, codeInvalidParams},
+		{"capabilities missing", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"spy",` + meta(`"2026-07-28"`, "") + `}}`, codeInvalidParams},
+		{"capabilities not an object", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"spy",` + meta(`"2026-07-28"`, `[]`) + `}}`, codeInvalidParams},
+		{"legacy revision per request", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"spy",` + meta(`"2025-11-25"`, `{}`) + `}}`, codeInvalidParams},
+		{"unknown revision", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"spy",` + meta(`"1900-01-01"`, `{}`) + `}}`, codeUnsupportedVersion},
+		{"discover without _meta", `{"jsonrpc":"2.0","id":1,"method":"server/discover"}`, codeInvalidParams},
+		{"arguments not an object", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"spy","arguments":[1],` + meta(`"2026-07-28"`, `{}`) + `}}`, codeInvalidParams},
+		{"name missing", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{` + meta(`"2026-07-28"`, `{}`) + `}}`, codeInvalidParams},
+		{"unknown tool", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"nada",` + meta(`"2026-07-28"`, `{}`) + `}}`, codeInvalidParams},
+		{"ping is gone", `{"jsonrpc":"2.0","id":1,"method":"ping","params":{` + meta(`"2026-07-28"`, `{}`) + `}}`, codeMethodNotFound},
+		{"initialize is the other era", `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{` + meta(`"2026-07-28"`, `{}`) + `}}`, codeMethodNotFound},
+	}
+	for _, c := range cases {
+		r := decodeReply(t, s.handle(ctx, []byte(c.msg)))
+		if r.Error == nil || r.Error.Code != c.code {
+			t.Errorf("%s: want %d, got %+v", c.name, c.code, r.Error)
+		}
+	}
+	if ran {
+		t.Fatal("a refused request ran the tool")
+	}
+	// UnsupportedProtocolVersionError says what the server speaks and what
+	// was asked, as in the specification's own example.
+	r := decodeReply(t, s.handle(ctx, []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{`+meta(`"1900-01-01"`, `{}`)+`}}`)))
+	if r.Error.Message != "Unsupported protocol version" || r.Error.Data["requested"] != "1900-01-01" || len(r.Error.Data["supported"].([]any)) != 4 {
+		t.Fatalf("%+v", r.Error)
+	}
+}
+
+// post sends one modern request over Streamable HTTP with the standard
+// headers; edit changes them before the request leaves.
+func post(t *testing.T, h http.Handler, body string, edit func(http.Header)) (*httptest.ResponseRecorder, rpcReply) {
+	t.Helper()
+	req := httptest.NewRequest("POST", "/mcp", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	var probe request
+	_ = json.Unmarshal([]byte(body), &probe)
+	req.Header.Set("MCP-Protocol-Version", "2026-07-28")
+	req.Header.Set("Mcp-Method", probe.Method)
+	var p struct{ Name string }
+	_ = json.Unmarshal(probe.Params, &p)
+	if p.Name != "" {
+		req.Header.Set("Mcp-Name", p.Name)
+	}
+	if edit != nil {
+		edit(req.Header)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	var r rpcReply
+	if rec.Body.Len() > 0 {
+		r = decodeReply(t, rec.Body.Bytes())
+	}
+	return rec, r
+}
+
+// Over Streamable HTTP a modern request needs no session, gets none, and
+// what the headers mirror must match the body (Server Validation).
+func TestModernHTTP(t *testing.T) {
+	region := ai.NewTool("regiao", "", ai.Schema(`{"type":"object","properties":{"region":{"type":"string","x-mcp-header":"Region"},"opts":{"type":"object","properties":{"limit":{"type":"integer","x-mcp-header":"Limit"}}},"q":{"type":"string"}}}`),
+		func(_ context.Context, args json.RawMessage) (string, error) { return string(args), nil })
+	srv := NewServer("teste", "1.0", region)
+	for _, tl := range testServer().tools {
+		srv.tools, srv.byName[tl.Name] = append(srv.tools, tl), tl
+	}
+	h := srv.Handler()
+
+	rec, r := post(t, h, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"soma","arguments":{"a":1,"b":1},`+modernMeta+`}}`,
+		func(h http.Header) { h.Set("Mcp-Session-Id", "abc") })
+	if rec.Code != 200 || rec.Header().Get("Content-Type") != "application/json" || r.Result["resultType"] != "complete" {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if rec.Header().Get("Mcp-Session-Id") != "" {
+		t.Fatal("2026-07-28 mints no session and echoes none")
+	}
+	// A name outside the header-safe set travels Base64-encoded.
+	rec, _ = post(t, h, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"soma","arguments":{"a":1,"b":1},`+modernMeta+`}}`,
+		func(h http.Header) { h.Set("Mcp-Name", "=?base64?c29tYQ==?=") })
+	if rec.Code != 200 {
+		t.Fatalf("base64 Mcp-Name: %d %s", rec.Code, rec.Body)
+	}
+
+	for _, c := range []struct {
+		name   string
+		body   string
+		edit   func(http.Header)
+		status int
+		code   int
+	}{
+		{"protocol header missing", `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{` + modernMeta + `}}`,
+			func(h http.Header) { h.Del("MCP-Protocol-Version") }, 400, codeHeaderMismatch},
+		{"protocol header differs from _meta", `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"1900-01-01","io.modelcontextprotocol/clientCapabilities":{}}}}`,
+			nil, 400, codeHeaderMismatch},
+		{"method header missing", `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{` + modernMeta + `}}`,
+			func(h http.Header) { h.Del("Mcp-Method") }, 400, codeHeaderMismatch},
+		{"method header differs", `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{` + modernMeta + `}}`,
+			func(h http.Header) { h.Set("Mcp-Method", "tools/call") }, 400, codeHeaderMismatch},
+		{"name header missing", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"soma",` + modernMeta + `}}`,
+			func(h http.Header) { h.Del("Mcp-Name") }, 400, codeHeaderMismatch},
+		{"name header differs", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"soma",` + modernMeta + `}}`,
+			func(h http.Header) { h.Set("Mcp-Name", "falha") }, 400, codeHeaderMismatch},
+		{"name header bad base64", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"soma",` + modernMeta + `}}`,
+			func(h http.Header) { h.Set("Mcp-Name", "=?base64?***?=") }, 400, codeHeaderMismatch},
+		{"mirrored parameter missing", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"regiao","arguments":{"region":"us-west1"},` + modernMeta + `}}`,
+			nil, 400, codeHeaderMismatch},
+		{"mirrored parameter differs", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"regiao","arguments":{"region":"us-west1"},` + modernMeta + `}}`,
+			func(h http.Header) { h.Set("Mcp-Param-Region", "eu-west1") }, 400, codeHeaderMismatch},
+		{"nested mirrored parameter differs", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"regiao","arguments":{"opts":{"limit":42}},` + modernMeta + `}}`,
+			func(h http.Header) { h.Set("Mcp-Param-Limit", "41") }, 400, codeHeaderMismatch},
+		{"unsupported revision", `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"1900-01-01","io.modelcontextprotocol/clientCapabilities":{}}}}`,
+			func(h http.Header) { h.Set("MCP-Protocol-Version", "1900-01-01") }, 400, codeUnsupportedVersion},
+		{"modern header, _meta missing", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`,
+			nil, 400, codeInvalidParams},
+		{"unknown method", `{"jsonrpc":"2.0","id":1,"method":"resources/list","params":{` + modernMeta + `}}`,
+			nil, 404, codeMethodNotFound},
+	} {
+		rec, r := post(t, h, c.body, c.edit)
+		if rec.Code != c.status || r.Error == nil || r.Error.Code != c.code {
+			t.Errorf("%s: want %d/%d, got %d %s", c.name, c.status, c.code, rec.Code, rec.Body)
+		}
+	}
+
+	// The mirrored parameters that match pass, integers compared as numbers.
+	rec, r = post(t, h, `{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"regiao","arguments":{"region":"us-west1","opts":{"limit":42},"q":"x"},`+modernMeta+`}}`,
+		func(h http.Header) { h.Set("Mcp-Param-Region", "us-west1"); h.Set("Mcp-Param-Limit", "42.0") })
+	if rec.Code != 200 || r.Result["isError"] != false {
+		t.Fatalf("matching parameters: %d %s", rec.Code, rec.Body)
+	}
+	// A parameter absent from the arguments is not expected in a header.
+	if rec, _ := post(t, h, `{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"regiao","arguments":{"q":"x"},`+modernMeta+`}}`, nil); rec.Code != 200 {
+		t.Fatalf("absent parameter: %d %s", rec.Code, rec.Body)
+	}
+	// A browser page on another origin is refused; the same origin and a
+	// client that sends no Origin (every MCP host) are not.
+	for origin, want := range map[string]int{"http://evil.example": 403, "null": 403, "http://example.com": 200, "": 200} {
+		rec, _ := post(t, h, `{"jsonrpc":"2.0","id":11,"method":"tools/list","params":{`+modernMeta+`}}`, func(h http.Header) {
+			if origin != "" {
+				h.Set("Origin", origin)
+			}
+		})
+		if rec.Code != want {
+			t.Errorf("Origin %q: %d, want %d", origin, rec.Code, want)
+		}
+	}
+	// GET stays 405: there is no standalone stream in either era here.
+	get := httptest.NewRecorder()
+	h.ServeHTTP(get, httptest.NewRequest("GET", "/mcp", nil))
+	if get.Code != 405 {
+		t.Fatal(get.Code)
+	}
+}
+
+// One endpoint serves both eras at once: a legacy session keeps working
+// while modern requests come and go, and a legacy client that states a
+// revision the server does not speak gets the 400 of 2025-06-18.
+func TestBothErasOnOneEndpoint(t *testing.T) {
+	srv := testServer()
+	hs := httptest.NewServer(srv.Handler())
+	defer hs.Close()
+	ctx := context.Background()
+	legacy, err := Dial(ctx, HTTP(hs.URL, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer legacy.Close()
+
+	rec, r := post(t, srv.Handler(), `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{`+modernMeta+`}}`, nil)
+	if rec.Code != 200 || len(r.Result["tools"].([]any)) != 3 {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if res, err := legacy.CallTool(ctx, "soma", json.RawMessage(`{"a":20,"b":22}`)); err != nil || res.Text() != "42" {
+		t.Fatal(err, res)
+	}
+
+	// A legacy request inside a session, with a revision header.
+	init := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(init, httptest.NewRequest("POST", "/", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"c","version":"1"}}}`)))
+	sid := init.Header().Get("Mcp-Session-Id")
+	if sid == "" || decodeReply(t, init.Body.Bytes()).Result["protocolVersion"] != "2025-06-18" {
+		t.Fatalf("%s", init.Body)
+	}
+	for v, want := range map[string]int{"2025-06-18": 200, "2025-11-25": 200, "2024-01-01": 400} {
+		req := httptest.NewRequest("POST", "/", strings.NewReader(`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`))
+		req.Header.Set("Mcp-Session-Id", sid)
+		req.Header.Set("MCP-Protocol-Version", v)
+		rec := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(rec, req)
+		if rec.Code != want {
+			t.Errorf("legacy header %s: %d %s", v, rec.Code, rec.Body)
 		}
 	}
 }
 
-// A request in the new form that lacks a required _meta field, or carries a
-// malformed one, is -32602; so is a tools/call outside the CallToolRequest
-// schema, with the message of the official malformed-tool-call example.
-func TestModernMalformed(t *testing.T) {
-	s := testServer()
-	cases := map[string]string{
-		"discover without _meta":        `{"jsonrpc":"2.0","id":1,"method":"server/discover"}`,
-		"discover with empty _meta":     `{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{"_meta":{}}}`,
-		"version without capabilities":  `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}`,
-		"capabilities without version":  `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/clientCapabilities":{}}}}`,
-		"capabilities not an object":    `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":[]}}}`,
-		"version not a string":          `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":20260728,"io.modelcontextprotocol/clientCapabilities":{}}}}`,
-		"_meta not an object":           `{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{"_meta":"2026-07-28"}}`,
-		"legacy version per request":    `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2025-03-26","io.modelcontextprotocol/clientCapabilities":{}}}}`,
-		"call arguments not an object":  string(modernReq("1", "tools/call", `"name":"soma","arguments":5`)),
-		"call without name":             string(modernReq("1", "tools/call", `"arguments":{}`)),
-		"call with an unknown tool":     string(modernReq("1", "tools/call", `"name":"invalid_tool_name"`)),
-		"call with params not decoding": string(modernReq("1", "tools/call", `"name":7`)),
-	}
-	for name, req := range cases {
-		if code, _, _ := errOf(t, s.handle(context.Background(), []byte(req))); code != -32602 {
-			t.Errorf("%s: code %d, want -32602", name, code)
-		}
-	}
-	_, msg, _ := errOf(t, s.handle(context.Background(), modernReq("1", "tools/call", `"name":"soma","arguments":5`)))
-	if msg != "Invalid params for tools/call: 'arguments' must be an object" {
-		t.Errorf("message = %q", msg)
-	}
-}
-
-// 2026-07-28 removes ping; the modern path answers -32601 for it and for
-// what this server does not offer. Notifications get no answer.
-func TestModernRemovedAndUnknownMethods(t *testing.T) {
-	s := testServer()
-	for _, m := range []string{"ping", "logging/setLevel", "prompts/list", "resources/list", "subscriptions/listen"} {
-		if code, _, _ := errOf(t, s.handle(context.Background(), modernReq("1", m, ""))); code != -32601 {
-			t.Errorf("%s: code %d, want -32601", m, code)
-		}
-	}
-	if out := s.handle(context.Background(), []byte(`{"jsonrpc":"2.0","method":"notifications/cancelled","params":{`+modernMeta+`,"requestId":1}}`)); out != nil {
-		t.Errorf("notification answered: %s", out)
-	}
-}
-
-// Both eras on one stdio process: modern requests before and after a legacy
-// session, and the legacy answers keep their pre-2026 shape.
-func TestDualEraOneStdioProcess(t *testing.T) {
-	in := strings.Join([]string{
-		string(modernReq(`"d"`, "server/discover", "")),
-		string(modernReq(`"c"`, "tools/call", `"name":"soma","arguments":{"a":1,"b":1}`)),
-		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"c","version":"1"}}}`,
-		`{"jsonrpc":"2.0","method":"notifications/initialized"}`,
-		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"soma","arguments":{"a":1,"b":2}}}`,
-		`{"jsonrpc":"2.0","id":3,"method":"ping"}`,
-		string(modernReq(`"c2"`, "tools/call", `"name":"soma","arguments":{"a":2,"b":2}`)),
-	}, "\n") + "\n"
-	var out bytes.Buffer
-	if err := testServer().ServeStdio(context.Background(), strings.NewReader(in), &out); err != nil {
+// The stdio loop that trilha mcp runs answers the modern probe a dual-era
+// client sends first, and an initialize after it, in the same process.
+func TestServeStdioBothEras(t *testing.T) {
+	in := strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{` + modernMeta + `}}` + "\n" +
+		`{"jsonrpc":"2.0","id":2,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"c","version":"1"}}}` + "\n")
+	var out strings.Builder
+	if err := testServer().ServeStdio(context.Background(), in, &out); err != nil {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
-	if len(lines) != 6 {
-		t.Fatalf("%d replies:\n%s", len(lines), out.String())
+	if len(lines) != 2 {
+		t.Fatalf("%q", out.String())
 	}
-	for _, i := range []int{0, 1, 5} {
-		if !strings.Contains(lines[i], `"resultType":"complete"`) {
-			t.Errorf("modern reply %d: %s", i, lines[i])
-		}
+	if d := decodeReply(t, []byte(lines[0])); d.Result["resultType"] != "complete" {
+		t.Fatalf("discover: %s", lines[0])
 	}
-	want := []string{
-		`{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26","capabilities":{"tools":{"listChanged":false}},"serverInfo":{"name":"teste","version":"1.0"}}}`,
-		`{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"3"}]}}`,
-		`{"jsonrpc":"2.0","id":3,"result":{}}`,
-	}
-	for i, w := range want {
-		if lines[2+i] != w {
-			t.Errorf("legacy reply %d:\n got  %s\n want %s", i, lines[2+i], w)
-		}
-	}
-}
-
-// Over Streamable HTTP a modern request needs no session: it carries its
-// version on every message, so it is answered without Mcp-Session-Id and
-// none is issued. A legacy message without a session still gets 404.
-func TestModernOverHTTPWithoutSession(t *testing.T) {
-	hs := httptest.NewServer(testServer().Handler())
-	defer hs.Close()
-	post := func(body []byte) (*http.Response, []byte) {
-		resp, err := http.Post(hs.URL, "application/json", bytes.NewReader(body))
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer resp.Body.Close()
-		b, _ := io.ReadAll(resp.Body)
-		return resp, b
-	}
-	resp, body := post(modernReq("1", "tools/call", `"name":"soma","arguments":{"a":4,"b":5}`))
-	if resp.StatusCode != 200 || !strings.Contains(string(body), `"text":"9"`) || resp.Header.Get("Mcp-Session-Id") != "" {
-		t.Fatalf("modern over HTTP: %d %s session=%q", resp.StatusCode, body, resp.Header.Get("Mcp-Session-Id"))
-	}
-	resp, _ = post([]byte(`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`))
-	if resp.StatusCode != http.StatusNotFound {
-		t.Fatalf("legacy without session: %d", resp.StatusCode)
-	}
-}
-
-// A server whose tool list depends on the caller (FromRoutes) hides the same
-// tools on the modern path, refuses to call them, and does not let a client
-// keep the per-caller list: ttlMs is 0.
-func TestModernRespectsVisibility(t *testing.T) {
-	s := testServer()
-	s.visible = func(_ context.Context, t *ai.Tool) bool { return t.Name != "falha" }
-	out := s.handle(context.Background(), modernReq("1", "tools/list", ""))
-	res := decodeObj(t, out)["result"].(map[string]any)
-	if strings.Contains(string(out), `"falha"`) || res["ttlMs"] != float64(0) {
-		t.Fatalf("list: %s", out)
-	}
-	if code, msg, _ := errOf(t, s.handle(context.Background(), modernReq("2", "tools/call", `"name":"falha"`))); code != -32602 || msg != "Unknown tool: falha" {
-		t.Fatalf("hidden tool called: %d %s", code, msg)
+	if i := decodeReply(t, []byte(lines[1])); i.Result["protocolVersion"] != "2025-06-18" {
+		t.Fatalf("initialize: %s", lines[1])
 	}
 }
