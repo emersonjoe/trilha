@@ -77,24 +77,16 @@ func (s *Server) handle(ctx context.Context, msg []byte) []byte {
 	fail := func(code int, msg string) []byte {
 		return mustJSON(response{JSONRPC: "2.0", ID: req.ID, Error: &rpcError{Code: code, Message: msg}})
 	}
+	if req.Method != "initialize" && isModern(req) {
+		return s.handleModern(ctx, req)
+	}
 	switch req.Method {
 	case "initialize":
 		return reply(initializeResult{ProtocolVersion: ProtocolVersion, Capabilities: map[string]any{"tools": map[string]any{"listChanged": false}}, ServerInfo: info{s.name, s.version}})
 	case "ping":
 		return reply(map[string]any{})
 	case "tools/list":
-		infos := make([]ToolInfo, 0, len(s.tools))
-		for _, t := range s.tools {
-			if s.visible != nil && !s.visible(ctx, t) {
-				continue
-			}
-			schema := t.Parameters
-			if len(schema) == 0 {
-				schema = json.RawMessage(`{"type":"object","properties":{}}`)
-			}
-			infos = append(infos, ToolInfo{Name: t.Name, Description: t.Description, InputSchema: schema})
-		}
-		return reply(map[string]any{"tools": infos})
+		return reply(map[string]any{"tools": s.toolInfos(ctx)})
 	case "tools/call":
 		var p struct {
 			Name      string          `json:"name"`
@@ -118,6 +110,23 @@ func (s *Server) handle(ctx context.Context, msg []byte) []byte {
 	default:
 		return fail(codeMethodNotFound, "method not found: "+req.Method)
 	}
+}
+
+// toolInfos lists the tools this caller sees, in publication order, the same
+// on every call (2026-07-28 server/tools: deterministic order).
+func (s *Server) toolInfos(ctx context.Context) []ToolInfo {
+	infos := make([]ToolInfo, 0, len(s.tools))
+	for _, t := range s.tools {
+		if s.visible != nil && !s.visible(ctx, t) {
+			continue
+		}
+		schema := t.Parameters
+		if len(schema) == 0 {
+			schema = json.RawMessage(`{"type":"object","properties":{}}`)
+		}
+		infos = append(infos, ToolInfo{Name: t.Name, Description: t.Description, InputSchema: schema})
+	}
+	return infos
 }
 
 func safeCall(ctx context.Context, t *ai.Tool, args json.RawMessage) (out string, err error) {
@@ -186,6 +195,9 @@ func (s *Server) serve(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	_ = json.Unmarshal(body, &probe)
 	sid := r.Header.Get("Mcp-Session-Id")
 	switch {
+	case probe.Method != "initialize" && isModern(probe):
+		// 2026-07-28 carries the version on every message: no session is
+		// needed, and none is issued.
 	case probe.Method == "initialize":
 		w.Header().Set("Mcp-Session-Id", s.newSession())
 	case sid == "" || !s.validSession(sid):

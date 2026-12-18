@@ -5,8 +5,18 @@ package mcp
 
 import "encoding/json"
 
-// ProtocolVersion is the MCP revision implemented.
+// ProtocolVersion is the revision negotiated through initialize (the
+// "legacy" era of revision 2026-07-28). The server answers every initialize
+// with it, whatever the client asks, as it did before 2026-07-28 existed
+// here; the client opens with it.
 const ProtocolVersion = "2025-03-26"
+
+// ModernVersions lists the revisions served without initialize, newest first:
+// every request carries its version and client capabilities in params._meta
+// (2026-07-28, basic/versioning). The server is dual-era: an initialize
+// request selects the legacy semantics, a request with that _meta is served
+// statelessly, and both may arrive on the same process.
+var ModernVersions = []string{"2026-07-28"}
 
 type request struct {
 	JSONRPC string          `json:"jsonrpc"`
@@ -36,6 +46,8 @@ const (
 	codeMethodNotFound = -32601
 	codeInvalidParams  = -32602
 	codeInternal       = -32603
+	// codeUnsupportedVersion is UnsupportedProtocolVersionError (2026-07-28).
+	codeUnsupportedVersion = -32022
 )
 
 // ToolInfo is a tool as listed by a server.

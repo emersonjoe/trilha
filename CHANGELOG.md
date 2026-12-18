@@ -3,6 +3,30 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); semantic
 versioning. This file is written in English only.
 
+## 0.169.0 — unreleased
+
+MCP revision 2026-07-28 in `ai/mcp` (spec 194, roadmap item B2).
+
+### Added
+
+- **Every MCP server built with `ai/mcp` is dual-era.** A client of revision 2026-07-28 opens
+  without `initialize`: each request carries `io.modelcontextprotocol/protocolVersion` and
+  `io.modelcontextprotocol/clientCapabilities` in `params._meta`, and the server answers
+  `server/discover` (`supportedVersions` `["2026-07-28","2025-03-26"]`), `tools/list` and
+  `tools/call` with `resultType`, `serverInfo` in `_meta` and the caching hints (`ttlMs`,
+  `cacheScope`; `ttlMs: 0` on a per-caller `FromRoutes` list). Unknown version: `-32022` with
+  `supported`/`requested`; missing or malformed `_meta`, or `arguments` that is not an object:
+  `-32602`; `ping` and every other method: `-32601`. Applies to `NewServer`, `FromRoutes`,
+  `trilha mcp` and the documentation server. Ported from trilha-spec 0.4.2, without importing it.
+- `mcp.ModernVersions` (`[]string{"2026-07-28"}`).
+- Over Streamable HTTP a 2026-07-28 request needs no `Mcp-Session-Id` and gets none.
+
+### Unchanged
+
+- `initialize` still answers `2025-03-26`, and every 2025-03-26 answer is byte for byte what
+  0.168.2 answered (goldens recorded before the change). The client still opens with
+  `initialize` 2025-03-26.
+
 ## 0.168.2 — 2026-12-18
 
 Flaky test fixed at the cause (spec 193, #329); no runtime change.

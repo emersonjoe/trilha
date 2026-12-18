@@ -3,8 +3,9 @@ title: mcp
 description: Model Context Protocol client and server (stdio and Streamable HTTP).
 ---
 
-`import "github.com/emersonjoe/trilha/ai/mcp"` — JSON-RPC 2.0, revision `2025-03-26`, no
-external dependencies. Covers the *tools* capability (list and call).
+`import "github.com/emersonjoe/trilha/ai/mcp"` — JSON-RPC 2.0, no external dependencies. The
+server speaks revisions `2026-07-28` and `2025-03-26` (see [Two eras](#two-eras-2026-07-28-and-2025-03-26));
+the client opens with `2025-03-26`. Covers the *tools* capability (list and call).
 
 ## trilha mcp — the project as tools
 
@@ -153,6 +154,38 @@ Only `POST` is accepted (`405` with `Allow: POST` for the rest). Body limited to
 
 Tool errors and panics become a result with `isError: true`, as the protocol requires; an
 unknown tool is JSON-RPC error `-32602`.
+
+### Two eras: 2026-07-28 and 2025-03-26
+
+Every server built here (`NewServer`, `FromRoutes`, `trilha mcp`, the documentation server) is
+a *dual-era* server, as revision 2026-07-28 describes it: how the client opens decides the
+semantics, and both kinds of client may talk to the same process.
+
+- **2025-03-26**: `initialize` answers `protocolVersion: "2025-03-26"` whatever the client asks,
+  then `ping`, `tools/list`, `tools/call`. These answers are byte for byte what 0.168 answered;
+  a test holds them to recorded goldens.
+- **2026-07-28**, no `initialize`: every request carries
+  `io.modelcontextprotocol/protocolVersion` and `io.modelcontextprotocol/clientCapabilities`
+  (an object) in `params._meta`. The server answers `server/discover` (`supportedVersions`
+  `["2026-07-28","2025-03-26"]`, capability `tools`), `tools/list` and `tools/call`. Every
+  result carries `resultType: "complete"` and `_meta["io.modelcontextprotocol/serverInfo"]`;
+  `tools/call` always says `isError`; `server/discover` and `tools/list` carry
+  `ttlMs: 3600000` and `cacheScope: "public"`, except a `tools/list` that depends on the
+  caller (`FromRoutes`), which answers `ttlMs: 0`.
+
+| What arrives | Answer |
+|---|---|
+| `_meta` without the version, version not a string, capabilities missing or not an object | `-32602` |
+| a version this server does not know | `-32022` *Unsupported protocol version*, with `data.supported` and `data.requested` |
+| `2025-03-26` in `_meta` | `-32602`: that revision is negotiated with `initialize` |
+| `tools/call` with `arguments` that is not an object, no `name`, or a tool this caller does not see | `-32602` |
+| `ping`, `logging/setLevel` and every other method | `-32601` (`ping` is gone in 2026-07-28) |
+
+Over Streamable HTTP a 2026-07-28 request needs no `Mcp-Session-Id` and none is issued: the
+version travels on every message. The 2025-03-26 rules above (session from `initialize`,
+`404` without one) are unchanged. Not implemented, optional for a tools-only server:
+pagination of `tools/list` (one page), `subscriptions/listen`, multi round-trip requests, the
+tasks extension and per-request logging.
 
 ## Your API as tools
 

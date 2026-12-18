@@ -1559,6 +1559,24 @@ func TestMCPServerE2E(t *testing.T) {
 		t.Fatal("a name that is a path was accepted")
 	}
 
+	// MCP 2026-07-28 (spec 194): a client that opens without initialize
+	// discovers and calls on the same binary, one request per line.
+	modern := exec.CommandContext(ctx, cli, "mcp")
+	modern.Dir = proj
+	modern.Stderr = io.Discard
+	meta := `"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}`
+	modern.Stdin = strings.NewReader(`{"jsonrpc":"2.0","id":"d","method":"server/discover","params":{` + meta + `}}` + "\n" +
+		`{"jsonrpc":"2.0","id":"c","method":"tools/call","params":{` + meta + `,"name":"routes"}}` + "\n")
+	mout, err := modern.Output()
+	if err != nil {
+		t.Fatalf("trilha mcp, 2026-07-28: %v", err)
+	}
+	replies := strings.Split(strings.TrimSpace(string(mout)), "\n")
+	if len(replies) != 2 || !strings.Contains(replies[0], `"supportedVersions":["2026-07-28","2025-03-26"]`) ||
+		!strings.Contains(replies[1], `"resultType":"complete"`) || !strings.Contains(replies[1], `"isError":false`) {
+		t.Fatalf("trilha mcp, 2026-07-28:\n%s", mout)
+	}
+
 	// With --write the tool appears, and writing is all it does differently.
 	rw := dial("mcp", "--write")
 	if got := names(rw); strings.Join(got, ",") != "check,describe_project,generate,get_context,get_pattern,routes,search_code,ui_describe" {
