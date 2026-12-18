@@ -3,6 +3,18 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); semantic
 versioning. This file is written in English only.
 
+## 0.169.1 — 2026-12-18
+
+Flaky test fixed at the cause (spec 196); no runtime change.
+
+### Fixed
+
+- **`TestRunWithToolsInParallel` measured parallelism with the clock.** It failed CI on a loaded
+  runner (`test (1.25)` on v0.168.2) with the tool calls running in parallel, because its 55 ms
+  ceiling also covered two HTTP round trips to the fake model. It now proves that the three calls
+  were in flight together; it fails when they are made serial, and passed 300 of 300 under the
+  load that failed the old one 10 times.
+
 ## 0.169.0 — 2026-12-18
 
 MCP 2026-07-28 in `ai/mcp` (spec 194, #331).

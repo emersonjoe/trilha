@@ -27,15 +27,35 @@ func TestRunWithToolsInParallel(t *testing.T) {
 		fakeReply{calls: []ToolCall{call("c1", "clima", `{"cidade":"Recife"}`), call("c2", "clima", `{"cidade":"Campinas"}`), call("c3", "nao_existe", `{}`), call("c4", "clima", `{"cidade":"Atlântida"}`)}},
 		fakeReply{text: "Recife 27°C, Campinas 27°C."},
 	)
-	var n atomic.Int32
-	agent := &Agent{Name: "assistente", Instructions: "Responda em pt-BR.", Tools: []*Tool{climaTool(&n)}}
-	start := time.Now()
+	// Parallel is proven by overlap, not by the clock: each call waits, up to
+	// two seconds, until all three have started. Run serially, the first one
+	// is alone when it gives up; a wall-clock limit here failed on a loaded
+	// CI runner with the calls in parallel (spec 196).
+	var n, inflight, peak atomic.Int32
+	all := make(chan struct{})
+	clima := climaTool(&n)
+	inner := clima.Func
+	clima.Func = func(ctx context.Context, args json.RawMessage) (string, error) {
+		now := inflight.Add(1)
+		defer inflight.Add(-1)
+		for p := peak.Load(); now > p && !peak.CompareAndSwap(p, now); p = peak.Load() {
+		}
+		if now == 3 {
+			close(all)
+		}
+		select {
+		case <-all:
+		case <-time.After(2 * time.Second):
+		}
+		return inner(ctx, args)
+	}
+	agent := &Agent{Name: "assistente", Instructions: "Responda em pt-BR.", Tools: []*Tool{clima}}
 	res, err := Run(context.Background(), f.client(), agent, "Clima?")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if time.Since(start) > 55*time.Millisecond {
-		t.Fatal("tools should run in parallel")
+	if peak.Load() != 3 {
+		t.Fatalf("tools should run in parallel: at most %d of 3 calls were in flight together", peak.Load())
 	}
 	if res.Output != "Recife 27°C, Campinas 27°C." || res.Turns != 2 || n.Load() != 3 || res.Usage.TotalTokens != 30 {
 		t.Fatalf("%+v n=%d", res, n.Load())
