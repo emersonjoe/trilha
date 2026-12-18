@@ -101,5 +101,7 @@ regravou `api/current.txt` e o teste passou em seguida) e 7 que falham igual no 
 intocado, nesta mesma máquina — conferido num worktree limpo: os 6 `TestRelease*` (o
 `git config --global` daqui assina todo commit por SSH sem chave) e
 `webhook.TestADiscagemConfereOEnderecoDeVerdade` (o ambiente tem `HTTPS_PROXY`). Os 2 pulados
-são `TestOIDCAoVivo` e `TestS3AoVivo` (só com serviço de verdade). A suíte inteira roda de novo
+são `TestOIDCAoVivo` e `TestS3AoVivo` (só com serviço de verdade). Essa rodada não pegou
+`TestReferenceCoversAPI` (ele lê `api/current.txt`, regravado depois dela): o símbolo ficou sem
+linha na referência e foi coberto no commit seguinte, achado pela rodada da spec 195. A suíte inteira roda de novo
 no fechamento da spec 195, com as duas mudanças.

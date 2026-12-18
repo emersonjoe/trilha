@@ -23,6 +23,7 @@ trilha ui patterns [name] [--json]
 trilha agents [--force] [--lang en|pt]
 trilha mcp [--write]
 trilha mcp --from-routes [--include /api/v1/*]
+trilha docs [topic|words] [--lang en|pt]
 trilha version
 ```
 
@@ -46,6 +47,7 @@ trilha version
 | `hooks` | writes `.githooks/pre-commit` and points `core.hooksPath` at it |
 | `precommit` | the staged files against the size limits: 5,000 tokens per file, 500 lines per source file |
 | `mcp` | MCP server over stdio for an agent without a shell; read-only unless `--write` |
+| `docs` | the documentation of this version, embedded in the binary: the index, one page as Markdown, or a search — no network |
 
 Commands run in the folder containing `app/`. The project's import path comes from the
 nearest `go.mod`, plus the subfolder, so an app can live inside a larger module.
@@ -133,6 +135,54 @@ Besides the proxy and the reload, the supervisor serves the route inspector on
 route, and a box that answers which pattern would serve a given path. The page belongs to the
 supervisor, not to the app, so it does not exist in the binary `trilha build` produces — see
 [Development and production](/learn/dev-and-production#the-route-inspector).
+
+### The running app as MCP tools
+
+The same supervisor answers MCP on `/_trilha/mcp` (Streamable HTTP, both revisions of
+[`ai/mcp`](/reference/mcp#two-eras-2026-07-28-and-2025-03-26)), for the coding agent that has
+no view of your terminal:
+
+```text
+→ http://localhost:3000
+  routes: http://localhost:3000/_trilha/routes
+  mcp:    http://localhost:3000/_trilha/mcp (this machine only)
+```
+
+```json
+{ "mcpServers": { "trilha-dev": { "type": "http", "url": "http://localhost:3000/_trilha/mcp" } } }
+```
+
+| Tool | What it answers |
+|---|---|
+| `list_routes` | the routes scanned from `app/` now — pattern, kind, methods, source file, layouts and middlewares — the data of the route inspector; with `path`, which route serves it and its parameters |
+| `get_errors` | `build`: the current build or start failure (empty while the app runs); `recent`: the last 50 errors — build failures, panics, `level=ERROR` records, and the browser's reports |
+| `get_logs` | the last lines `trilha dev` and the app printed (at most 500) |
+| `search_docs`, `get_page` | the documentation of this version, from the binary ([`trilha docs`](#trilha-docs)) |
+
+It answers **this machine only**: a peer that is not loopback, a `Host` that is not
+`localhost` or a loopback address (DNS rebinding) and a browser `Origin` from another site all
+get `403` — so `--addr :3000` or a container opens the app to the network, not the endpoint.
+It reads the project's tree, as the inspector does, and the lines already printed; values that
+look like secrets (`*_SECRET=`, `token:`, `Bearer …`) are blanked before they leave. It never
+reads the environment or the session secret. Like the inspector, it lives in the supervisor:
+the binary `trilha build` produces has no such endpoint.
+
+## trilha docs
+
+The documentation of the version you have installed, embedded in the CLI binary (both
+languages, every page of this site), read without network:
+
+```text
+$ trilha docs                     # the index: every path and title
+$ trilha docs mcp                 # one page as Markdown, by slug or path (/reference/mcp)
+$ trilha docs server/discover     # no page has that name: the pages that mention it
+$ trilha docs security            # two pages have that slug: their paths, exit 1
+$ trilha docs --lang pt mcp       # the Portuguese page; the default follows TRILHA_LANG
+```
+
+`trilha mcp` and the `trilha dev` endpoint offer the same pages as the tools `search_docs` and
+`get_page`, so an agent reads the documentation of the release it is compiling against — not
+the site's, which may describe a newer one. The pages cost about 2 MB of binary.
 
 ### What only the browser can see
 
