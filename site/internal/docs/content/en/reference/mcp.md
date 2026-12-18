@@ -173,6 +173,9 @@ semantics, and both kinds of client may talk to the same process.
   `ttlMs: 3600000` and `cacheScope: "public"`, except a `tools/list` that depends on the
   caller (`FromRoutes`), which answers `ttlMs: 0`.
 
+`ProtocolVersion` (`"2025-03-26"`) is the revision of `initialize`; `ModernVersions`
+(`[]string{"2026-07-28"}`) lists the revisions served without it.
+
 | What arrives | Answer |
 |---|---|
 | `_meta` without the version, version not a string, capabilities missing or not an object | `-32602` |

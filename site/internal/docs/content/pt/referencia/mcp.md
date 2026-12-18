@@ -174,6 +174,9 @@ cliente abre decide a semântica, e os dois tipos de cliente podem falar com o m
   `cacheScope: "public"`, menos o `tools/list` que depende de quem chama (`FromRoutes`), que
   responde `ttlMs: 0`.
 
+`ProtocolVersion` (`"2025-03-26"`) é a revisão do `initialize`; `ModernVersions`
+(`[]string{"2026-07-28"}`) lista as revisões atendidas sem ele.
+
 | O que chega | Resposta |
 |---|---|
 | `_meta` sem a versão, versão que não é texto, capacidades ausentes ou que não são objeto | `-32602` |
