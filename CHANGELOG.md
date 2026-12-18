@@ -3,6 +3,34 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); semantic
 versioning. This file is written in English only.
 
+## 0.169.0 — 2026-12-18
+
+MCP 2026-07-28 in `ai/mcp` (spec 194, #331).
+
+### Added
+
+- **The MCP server speaks revision 2026-07-28 next to 2025-11-25, 2025-06-18 and 2025-03-26.**
+  A request whose `_meta` carries the protocol version and client capabilities (or
+  `server/discover`) is served statelessly — no `initialize`, no `Mcp-Session-Id` — with
+  `server/discover`, `tools/list` and `tools/call`, `resultType` on every result, `serverInfo` in
+  `_meta` and caching hints (`private`, `ttlMs: 0` when the tools depend on the caller, as with
+  `FromRoutes`). Over Streamable HTTP the mirrored headers (`MCP-Protocol-Version`, `Mcp-Method`,
+  `Mcp-Name`, `Mcp-Param-*` from `x-mcp-header`) must match the body, or `400` with `-32020`
+  before any tool runs; an `Origin` naming another host is `403`. `trilha mcp` gets the same over
+  stdio. `mcp.SupportedVersions()` lists the revisions.
+
+### Changed
+
+- `initialize` now answers the revision the client asked for when it is one of the three older
+  ones, and `2025-11-25` otherwise (it answered `2025-03-26` to everyone). Answers to a
+  `2025-03-26` client are byte for byte the same. A session request whose `MCP-Protocol-Version`
+  names a revision the server does not speak is `400`.
+
+### Known gaps
+
+- `Origin` is not validated on the `initialize`-based path (#332). The `Client` still dials with
+  `initialize` and `2025-03-26`.
+
 ## 0.168.2 — 2026-12-18
 
 Flaky test fixed at the cause (spec 193, #329); no runtime change.

@@ -3,8 +3,9 @@ title: mcp
 description: Model Context Protocol client and server (stdio and Streamable HTTP).
 ---
 
-`import "github.com/emersonjoe/trilha/ai/mcp"` — JSON-RPC 2.0, revision `2025-03-26`, no
-external dependencies. Covers the *tools* capability (list and call).
+`import "github.com/emersonjoe/trilha/ai/mcp"` — JSON-RPC 2.0, no external dependencies. The
+server speaks MCP `2026-07-28` and, for older clients, `2025-11-25`, `2025-06-18` and
+`2025-03-26`; the client asks for `2025-03-26`. Covers the *tools* capability (list and call).
 
 ## trilha mcp — the project as tools
 
@@ -146,10 +147,35 @@ func (s *Server) Handler() http.Handler                  // outside Trilha
 func (s *Server) ServeStdio(ctx, r io.Reader, w io.Writer) error
 ```
 
-Methods served: `initialize`, `ping`, `tools/list`, `tools/call`; notifications are accepted
-without a response (`202`). Over HTTP, `initialize` emits `Mcp-Session-Id`; messages
-without a valid session get `404`; sessions expire after `SessionTTL` (1 h) without use.
-Only `POST` is accepted (`405` with `Allow: POST` for the rest). Body limited to 4 MiB.
+The server is **dual-era**: how the client opens decides how it is answered, request by
+request, on the same endpoint or process (`SupportedVersions()` lists the revisions, newest
+first).
+
+- **`2026-07-28`, without a session.** A request whose `_meta` carries
+  `io.modelcontextprotocol/protocolVersion` and `io.modelcontextprotocol/clientCapabilities`
+  (or `server/discover`, or an HTTP `MCP-Protocol-Version: 2026-07-28`) is served on its own:
+  no `initialize`, no `Mcp-Session-Id` minted or read. Methods: `server/discover`,
+  `tools/list`, `tools/call`. Every result carries `resultType: "complete"` and the server's
+  name and version in `_meta`; `server/discover` and `tools/list` carry `ttlMs` and
+  `cacheScope` — `private` and `0` when the tools depend on the caller, as with
+  [`FromRoutes`](#your-api-as-tools). A missing or malformed `_meta` is `-32602`; a revision the
+  server does not speak is `-32022` with `supported` and `requested`. Over HTTP the headers
+  `MCP-Protocol-Version`, `Mcp-Method` and, for `tools/call`, `Mcp-Name` (plain or
+  `=?base64?…?=`) are required and must say what the body says, as must every `Mcp-Param-*` of a
+  parameter whose schema has `x-mcp-header`; otherwise `400` with `-32020` (HeaderMismatch)
+  before any tool runs. Errors answer `400`, an unknown method `404` with `-32601`. With no
+  session to hold, an `Origin` header naming another host is refused with `403` (the
+  DNS-rebinding guard); MCP hosts send no `Origin` and are not affected.
+- **`2025-11-25`, `2025-06-18`, `2025-03-26`, with `initialize`.** The requested revision is
+  answered; one the server does not know gets `2025-11-25`. Methods: `initialize`, `ping`,
+  `tools/list`, `tools/call`; answers are byte for byte those of earlier releases. Over HTTP,
+  `initialize` emits `Mcp-Session-Id`; messages without a valid session get `404`; sessions
+  expire after `SessionTTL` (1 h) without use; an `MCP-Protocol-Version` header naming a
+  revision the server does not speak is `400`.
+
+Notifications are accepted without a response (`202`). Only `POST` is accepted (`405` with
+`Allow: POST` for the rest). Body limited to 4 MiB. Not offered: resources, prompts,
+`subscriptions/listen`, the tasks extension, SSE responses.
 
 Tool errors and panics become a result with `isError: true`, as the protocol requires; an
 unknown tool is JSON-RPC error `-32602`.

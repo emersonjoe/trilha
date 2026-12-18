@@ -5,7 +5,8 @@ package mcp
 
 import "encoding/json"
 
-// ProtocolVersion is the MCP revision implemented.
+// ProtocolVersion is the MCP revision the Client asks for in initialize.
+// The Server speaks more than this one; see SupportedVersions.
 const ProtocolVersion = "2025-03-26"
 
 type request struct {
@@ -36,6 +37,10 @@ const (
 	codeMethodNotFound = -32601
 	codeInvalidParams  = -32602
 	codeInternal       = -32603
+	// codeHeaderMismatch and codeUnsupportedVersion are HeaderMismatch and
+	// UnsupportedProtocolVersion of revision 2026-07-28.
+	codeHeaderMismatch     = -32020
+	codeUnsupportedVersion = -32022
 )
 
 // ToolInfo is a tool as listed by a server.

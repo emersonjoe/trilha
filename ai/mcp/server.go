@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -48,6 +50,15 @@ func NewServer(name, version string, tools ...*ai.Tool) *Server {
 
 // handle processes one JSON-RPC message; nil means no reply (notification).
 func (s *Server) handle(ctx context.Context, msg []byte) []byte {
+	out, _ := s.dispatch(ctx, msg, nil)
+	return out
+}
+
+// dispatch answers one message and the JSON-RPC error code of the answer (0
+// for a result). h is the HTTP request's header, nil on stdio. A request of
+// the 2026-07-28 era is served statelessly; anything else keeps the
+// initialize-based semantics, byte for byte.
+func (s *Server) dispatch(ctx context.Context, msg []byte, h http.Header) ([]byte, int) {
 	s.built.Do(func() {
 		if s.build == nil {
 			return
@@ -59,42 +70,36 @@ func (s *Server) handle(ctx context.Context, msg []byte) []byte {
 	})
 	var req request
 	if err := json.Unmarshal(msg, &req); err != nil {
-		return mustJSON(response{JSONRPC: "2.0", Error: &rpcError{Code: codeParse, Message: "parse error"}})
+		return mustJSON(response{JSONRPC: "2.0", Error: &rpcError{Code: codeParse, Message: "parse error"}}), codeParse
 	}
 	if req.JSONRPC != "2.0" || req.Method == "" {
-		return mustJSON(response{JSONRPC: "2.0", ID: req.ID, Error: &rpcError{Code: codeInvalidRequest, Message: "invalid request"}})
+		return mustJSON(response{JSONRPC: "2.0", ID: req.ID, Error: &rpcError{Code: codeInvalidRequest, Message: "invalid request"}}), codeInvalidRequest
 	}
 	if len(req.ID) == 0 {
-		return nil
+		return nil, 0
 	}
-	reply := func(result any) []byte {
+	if isModern(req, h) {
+		return s.handleModern(ctx, req, h)
+	}
+	reply := func(result any) ([]byte, int) {
 		b, err := json.Marshal(result)
 		if err != nil {
-			return mustJSON(response{JSONRPC: "2.0", ID: req.ID, Error: &rpcError{Code: codeInternal, Message: err.Error()}})
+			return mustJSON(response{JSONRPC: "2.0", ID: req.ID, Error: &rpcError{Code: codeInternal, Message: err.Error()}}), codeInternal
 		}
-		return mustJSON(response{JSONRPC: "2.0", ID: req.ID, Result: b})
+		return mustJSON(response{JSONRPC: "2.0", ID: req.ID, Result: b}), 0
 	}
-	fail := func(code int, msg string) []byte {
-		return mustJSON(response{JSONRPC: "2.0", ID: req.ID, Error: &rpcError{Code: code, Message: msg}})
+	fail := func(code int, msg string) ([]byte, int) {
+		return mustJSON(response{JSONRPC: "2.0", ID: req.ID, Error: &rpcError{Code: code, Message: msg}}), code
 	}
 	switch req.Method {
 	case "initialize":
-		return reply(initializeResult{ProtocolVersion: ProtocolVersion, Capabilities: map[string]any{"tools": map[string]any{"listChanged": false}}, ServerInfo: info{s.name, s.version}})
+		var p initializeParams
+		_ = json.Unmarshal(req.Params, &p)
+		return reply(initializeResult{ProtocolVersion: negotiate(p.ProtocolVersion), Capabilities: map[string]any{"tools": map[string]any{"listChanged": false}}, ServerInfo: info{s.name, s.version}})
 	case "ping":
 		return reply(map[string]any{})
 	case "tools/list":
-		infos := make([]ToolInfo, 0, len(s.tools))
-		for _, t := range s.tools {
-			if s.visible != nil && !s.visible(ctx, t) {
-				continue
-			}
-			schema := t.Parameters
-			if len(schema) == 0 {
-				schema = json.RawMessage(`{"type":"object","properties":{}}`)
-			}
-			infos = append(infos, ToolInfo{Name: t.Name, Description: t.Description, InputSchema: schema})
-		}
-		return reply(map[string]any{"tools": infos})
+		return reply(map[string]any{"tools": s.toolInfos(ctx)})
 	case "tools/call":
 		var p struct {
 			Name      string          `json:"name"`
@@ -118,6 +123,22 @@ func (s *Server) handle(ctx context.Context, msg []byte) []byte {
 	default:
 		return fail(codeMethodNotFound, "method not found: "+req.Method)
 	}
+}
+
+// toolInfos lists the tools this caller sees, in the order they were given.
+func (s *Server) toolInfos(ctx context.Context) []ToolInfo {
+	infos := make([]ToolInfo, 0, len(s.tools))
+	for _, t := range s.tools {
+		if s.visible != nil && !s.visible(ctx, t) {
+			continue
+		}
+		schema := t.Parameters
+		if len(schema) == 0 {
+			schema = json.RawMessage(`{"type":"object","properties":{}}`)
+		}
+		infos = append(infos, ToolInfo{Name: t.Name, Description: t.Description, InputSchema: schema})
+	}
+	return infos
 }
 
 func safeCall(ctx context.Context, t *ai.Tool, args json.RawMessage) (out string, err error) {
@@ -184,6 +205,30 @@ func (s *Server) serve(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	}
 	var probe request
 	_ = json.Unmarshal(body, &probe)
+	// The request travels with the call so a tool built over the app's own
+	// routes can act in the caller's name.
+	ctx = context.WithValue(ctx, callerKey{}, r)
+	if isModern(probe, r.Header) {
+		// 2026-07-28 has no sessions: an Mcp-Session-Id is ignored, none is
+		// minted, and every request stands on its own. Without a session to
+		// hold, a page on another origin is refused by its Origin
+		// (Security & Endpoint: MUST, 403), the DNS-rebinding guard.
+		if !sameOrigin(r) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusForbidden)
+			_, err = w.Write(mustJSON(response{JSONRPC: "2.0", Error: &rpcError{Code: codeInvalidRequest, Message: "origin not allowed"}}))
+			return err
+		}
+		out, code := s.dispatch(ctx, body, r.Header)
+		if out == nil {
+			w.WriteHeader(http.StatusAccepted)
+			return nil
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(statusFor(code))
+		_, err = w.Write(out)
+		return err
+	}
 	sid := r.Header.Get("Mcp-Session-Id")
 	switch {
 	case probe.Method == "initialize":
@@ -192,9 +237,13 @@ func (s *Server) serve(ctx context.Context, w http.ResponseWriter, r *http.Reque
 		http.Error(w, "missing or expired Mcp-Session-Id; send initialize first", http.StatusNotFound)
 		return nil
 	}
-	// The request travels with the call so a tool built over the app's own
-	// routes can act in the caller's name.
-	out := s.handle(context.WithValue(ctx, callerKey{}, r), body)
+	// From 2025-06-18 the client repeats the negotiated revision in a
+	// header, and one the server does not speak is a 400.
+	if pv := r.Header.Get("MCP-Protocol-Version"); pv != "" && !contains(legacyVersions, pv) {
+		http.Error(w, "unsupported MCP-Protocol-Version: "+pv, http.StatusBadRequest)
+		return nil
+	}
+	out, _ := s.dispatch(ctx, body, nil)
 	if out == nil {
 		w.WriteHeader(http.StatusAccepted)
 		return nil
@@ -230,4 +279,15 @@ func (s *Server) validSession(id string) bool {
 	}
 	s.sessions[id] = time.Now()
 	return true
+}
+
+// sameOrigin accepts a request without Origin (MCP hosts are not browsers)
+// or one whose Origin names the host it was sent to.
+func sameOrigin(r *http.Request) bool {
+	o := r.Header.Get("Origin")
+	if o == "" {
+		return true
+	}
+	u, err := url.Parse(o)
+	return err == nil && u.Host != "" && strings.EqualFold(u.Host, r.Host)
 }

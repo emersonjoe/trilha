@@ -914,6 +914,7 @@ pkg ai/mcp, func NewServer(string, string, ...*ai.Tool) *Server
 pkg ai/mcp, func Pipe(io.Reader, io.Writer, func() error) Transport
 pkg ai/mcp, func Preview([]byte, map[string][]string, FromRoutesOpts) ([]ToolInfo, []string, error)
 pkg ai/mcp, func Stdio(string, ...string) Dialer
+pkg ai/mcp, func SupportedVersions() []string
 pkg ai/mcp, method (*Client) CallTool(context.Context, string, json.RawMessage) (CallResult, error)
 pkg ai/mcp, method (*Client) Close() error
 pkg ai/mcp, method (*Client) ListTools(context.Context) ([]ToolInfo, error)
