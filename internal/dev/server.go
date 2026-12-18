@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/emersonjoe/trilha"
+	"github.com/emersonjoe/trilha/ai"
 )
 
 // Generator regenerates trilha_gen.go; injected by the CLI.
@@ -34,6 +35,11 @@ type Server struct {
 	Addr     string
 	Generate Generator
 	Out      io.Writer
+	// Version is the CLI's, reported by the dev MCP endpoint.
+	Version string
+	// Tools are added to the dev MCP endpoint's own (list_routes,
+	// get_errors, get_logs); the CLI passes the embedded documentation.
+	Tools []*ai.Tool
 
 	mu        sync.Mutex
 	child     *exec.Cmd
@@ -43,6 +49,9 @@ type Server struct {
 	clients   map[chan string]struct{}
 	binPath   string
 	secret    string
+	log       *devLog
+	mcpOnce   sync.Once
+	mcp       http.Handler
 }
 
 // exeName gives a path the extension the system needs to execute it. `go build -o`
@@ -63,6 +72,7 @@ func (s *Server) Run(ctx context.Context) error {
 		s.Out = os.Stdout
 	}
 	s.clients = map[chan string]struct{}{}
+	s.startLog()
 	// .trilha/ is shared with the trilha-spec protocol, whose files are
 	// committed; only cache/ is ours, and only cache/ is ignored.
 	s.binPath = exeName(filepath.Join(s.Root, ".trilha", "cache", "app"))
@@ -79,6 +89,7 @@ func (s *Server) Run(ctx context.Context) error {
 	go func() { _ = srv.Serve(ln) }()
 	fmt.Fprintf(s.Out, "→ http://localhost:%d\n", ln.Addr().(*net.TCPAddr).Port)
 	fmt.Fprintf(s.Out, "  routes: http://localhost:%d%s\n", ln.Addr().(*net.TCPAddr).Port, InspectorPath)
+	fmt.Fprintf(s.Out, "  mcp:    http://localhost:%d%s (this machine only)\n", ln.Addr().(*net.TCPAddr).Port, MCPPath)
 
 	s.rebuild()
 
@@ -149,6 +160,7 @@ func (s *Server) fail(msg string) {
 	s.mu.Lock()
 	s.buildErr = msg
 	s.mu.Unlock()
+	s.log.build(msg)
 	s.stopChild()
 	fmt.Fprintf(s.Out, "✗ erro:\n%s\n", msg)
 	s.broadcast("reload")
@@ -242,6 +254,10 @@ func (s *Server) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path == InspectorPath {
 		s.serveInspector(w, r)
+		return
+	}
+	if r.URL.Path == MCPPath {
+		s.serveMCP(w, r)
 		return
 	}
 	// What the browser has to say. The two paths are answered here and never

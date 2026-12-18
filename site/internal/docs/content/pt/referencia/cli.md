@@ -23,6 +23,7 @@ trilha ui patterns [nome] [--json]
 trilha agents [--force] [--lang en|pt]
 trilha mcp [--write]
 trilha mcp --from-routes [--include /api/v1/*]
+trilha docs [tópico|palavras] [--lang en|pt]
 trilha version
 ```
 
@@ -46,6 +47,7 @@ trilha version
 | `hooks` | grava `.githooks/pre-commit` e aponta o `core.hooksPath` para ele |
 | `precommit` | os arquivos staged contra os limites de tamanho: 5.000 tokens por arquivo, 500 linhas por arquivo de código |
 | `mcp` | servidor MCP por stdio, para agente sem shell; somente leitura até passar `--write` |
+| `docs` | a documentação desta versão, embutida no binário: o índice, uma página em Markdown ou uma busca — sem rede |
 
 Os comandos rodam na pasta que contém `app/`. O caminho de import do projeto vem do
 `go.mod` mais próximo, mais a subpasta, então um app pode viver dentro de um módulo maior.
@@ -134,6 +136,54 @@ tabela de rotas em ordem de precedência com layouts e middlewares de cada uma, 
 responde qual padrão atenderia um caminho. A página é do supervisor, não do app, então ela não
 existe no binário que o `trilha build` produz — veja
 [Dev e produção](/pt/aprender/dev-e-producao#o-inspetor-de-rotas).
+
+### O app rodando como ferramentas MCP
+
+O mesmo supervisor responde MCP em `/_trilha/mcp` (Streamable HTTP, todas as revisões do
+[`ai/mcp`](/pt/referencia/mcp#servidor)), para o agente de código que
+não vê o seu terminal:
+
+```text
+→ http://localhost:3000
+  routes: http://localhost:3000/_trilha/routes
+  mcp:    http://localhost:3000/_trilha/mcp (this machine only)
+```
+
+```json
+{ "mcpServers": { "trilha-dev": { "type": "http", "url": "http://localhost:3000/_trilha/mcp" } } }
+```
+
+| Ferramenta | O que responde |
+|---|---|
+| `list_routes` | as rotas lidas de `app/` agora — padrão, tipo, métodos, arquivo, layouts e middlewares —, os dados do inspetor de rotas; com `path`, qual rota o atende e os parâmetros |
+| `get_errors` | `build`: a falha atual de build ou de partida (vazio com o app rodando); `recent`: os últimos 50 erros — builds que falharam, pânicos, registros `level=ERROR` e os relatórios do navegador |
+| `get_logs` | as últimas linhas que o `trilha dev` e o app imprimiram (no máximo 500) |
+| `search_docs`, `get_page` | a documentação desta versão, do binário ([`trilha docs`](#trilha-docs)) |
+
+Ele responde **só a esta máquina**: par que não é loopback, `Host` que não é `localhost` nem
+endereço de loopback (DNS rebinding) e `Origin` de navegador vindo de outro site recebem `403`
+— então `--addr :3000` ou um contêiner abrem o app para a rede, não o endpoint. Ele lê a árvore
+do projeto, como o inspetor, e as linhas já impressas; valores com cara de segredo
+(`*_SECRET=`, `token:`, `Bearer …`) saem em branco. Nunca lê o ambiente nem o segredo da
+sessão. Como o inspetor, mora no supervisor: o binário que o `trilha build` produz não tem esse
+endpoint.
+
+## trilha docs
+
+A documentação da versão que você tem instalada, embutida no binário da CLI (as duas línguas,
+todas as páginas deste site), lida sem rede:
+
+```text
+$ trilha docs                     # o índice: todos os caminhos e títulos
+$ trilha docs mcp                 # uma página em Markdown, por slug ou caminho (/pt/referencia/mcp)
+$ trilha docs server/discover     # nenhuma página tem esse nome: as páginas que falam disso
+$ trilha docs seguranca           # duas páginas têm esse slug: os caminhos, saída 1
+$ trilha docs --lang en mcp       # a página em inglês; o padrão segue o TRILHA_LANG
+```
+
+O `trilha mcp` e o endpoint do `trilha dev` oferecem as mesmas páginas como as ferramentas
+`search_docs` e `get_page`, para o agente ler a documentação da release contra a qual compila
+— não a do site, que pode descrever uma mais nova. As páginas custam cerca de 2 MB de binário.
 
 ### O que só o navegador vê
 

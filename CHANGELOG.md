@@ -3,6 +3,31 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); semantic
 versioning. This file is written in English only.
 
+## 0.170.0 — unreleased
+
+The documentation of the installed version in the binary, and an MCP endpoint on `trilha dev`
+(spec 195, roadmap item B4).
+
+### Added
+
+- **`trilha docs [topic|words] [--lang en|pt]`** prints the documentation of this version,
+  embedded in the CLI (every page of the site, English and Portuguese, about 2 MB of binary):
+  the index, one page as Markdown by slug or path, or the pages that mention some words. A slug
+  that names two pages answers their paths and exits 1. No network.
+- **`trilha mcp` offers `search_docs` and `get_page`** over the same pages, so an agent reads
+  the documentation of the release it compiles against. The page the tool answers is byte for
+  byte what `trilha docs` prints (end-to-end test).
+- **`trilha dev` serves MCP on `/_trilha/mcp`** (Streamable HTTP, 2026-07-28 and 2025-03-26):
+  `list_routes` (the route inspector's data; with `path`, who serves it), `get_errors` (the
+  current build failure and the last 50 build failures, panics, `level=ERROR` records and
+  browser reports), `get_logs` (the last lines printed, at most 500), `search_docs` and
+  `get_page`. It answers this machine only — a non-loopback peer, a non-loopback `Host` (DNS
+  rebinding) or a foreign `Origin` gets `403`, also when `--addr :3000` or a container opens
+  the app — reads no environment and no secret, and blanks values that look like secrets in
+  what it returns. It lives in the supervisor, so `trilha build` output has no such endpoint.
+- `site/manual`: the package that gives code outside the site the embedded pages (`Pages`,
+  `Find`, `Search`, `Tools`).
+
 ## 0.169.1 — 2026-12-18
 
 Flaky test fixed at the cause (spec 196); no runtime change.
@@ -14,6 +39,7 @@ Flaky test fixed at the cause (spec 196); no runtime change.
   ceiling also covered two HTTP round trips to the fake model. It now proves that the three calls
   were in flight together; it fails when they are made serial, and passed 300 of 300 under the
   load that failed the old one 10 times.
+
 
 ## 0.169.0 — 2026-12-18
 
