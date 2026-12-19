@@ -28,6 +28,14 @@ The documentation of the installed version in the binary, and an MCP endpoint on
 - `site/manual`: the package that gives code outside the site the embedded pages (`Pages`,
   `Find`, `Search`, `Tools`).
 
+### Fixed
+
+- **Site: the Shell demo in the UI kit chapter no longer links to a page that does not exist.**
+  Its sample nav item had the relative link `documents` (`documentos` in pt-BR), which on the
+  published site resolved to `/learn/ui-kit/documents` and answered "This trail does not exist".
+  The item is an in-page anchor now and still shows as the current one. `TestNoRelativeLinks`
+  holds every page of the site to absolute links, anchors or another scheme.
+
 ## 0.169.1 — 2026-12-18
 
 Flaky test fixed at the cause (spec 196); no runtime change.
