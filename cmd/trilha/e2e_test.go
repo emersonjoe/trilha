@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -14,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -1528,7 +1530,7 @@ func TestMCPServerE2E(t *testing.T) {
 	// Read-only by default: generate is not offered, so it cannot be called.
 	ro := dial("mcp")
 	got := names(ro)
-	if strings.Join(got, ",") != "check,describe_project,get_context,get_pattern,routes,search_code,ui_describe" {
+	if strings.Join(got, ",") != "check,describe_project,get_context,get_page,get_pattern,routes,search_code,search_docs,ui_describe" {
 		t.Fatalf("tools without --write = %v", got)
 	}
 	// The context tools answer from the project (spec 165): the map an agent
@@ -1559,9 +1561,35 @@ func TestMCPServerE2E(t *testing.T) {
 		t.Fatal("a name that is a path was accepted")
 	}
 
+	// The documentation of this version (spec 195): the page the tool
+	// answers is, byte for byte, the page `trilha docs` prints.
+	if res, err := ro.CallTool(ctx, "get_page", json.RawMessage(`{"path":"/reference/mcp"}`)); err != nil || res.IsError {
+		t.Fatalf("get_page: %v %v", err, res)
+	} else if direct := run(t, proj, cli, "docs", "/reference/mcp"); res.Text() != direct || !strings.HasPrefix(direct, "# mcp\n") {
+		t.Fatalf("get_page and trilha docs disagree:\ntool: %.200q\ncmd:  %.200q", res.Text(), direct)
+	}
+
+	// MCP 2026-07-28 (spec 194): a client that opens without initialize
+	// discovers and calls on the same binary, one request per line.
+	modern := exec.CommandContext(ctx, cli, "mcp")
+	modern.Dir = proj
+	modern.Stderr = io.Discard
+	meta := `"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}`
+	modern.Stdin = strings.NewReader(`{"jsonrpc":"2.0","id":"d","method":"server/discover","params":{` + meta + `}}` + "\n" +
+		`{"jsonrpc":"2.0","id":"c","method":"tools/call","params":{` + meta + `,"name":"routes"}}` + "\n")
+	mout, err := modern.Output()
+	if err != nil {
+		t.Fatalf("trilha mcp, 2026-07-28: %v", err)
+	}
+	replies := strings.Split(strings.TrimSpace(string(mout)), "\n")
+	if len(replies) != 2 || !strings.Contains(replies[0], `"supportedVersions":["2026-07-28","2025-11-25","2025-06-18","2025-03-26"]`) ||
+		!strings.Contains(replies[1], `"resultType":"complete"`) || !strings.Contains(replies[1], `"isError":false`) {
+		t.Fatalf("trilha mcp, 2026-07-28:\n%s", mout)
+	}
+
 	// With --write the tool appears, and writing is all it does differently.
 	rw := dial("mcp", "--write")
-	if got := names(rw); strings.Join(got, ",") != "check,describe_project,generate,get_context,get_pattern,routes,search_code,ui_describe" {
+	if got := names(rw); strings.Join(got, ",") != "check,describe_project,generate,get_context,get_page,get_pattern,routes,search_code,search_docs,ui_describe" {
 		t.Fatalf("tools with --write = %v", got)
 	}
 	if _, err := rw.CallTool(ctx, "generate", json.RawMessage(`{"kind":"page","target":"/relatorio"}`)); err != nil {
@@ -1573,6 +1601,110 @@ func TestMCPServerE2E(t *testing.T) {
 	// And a refusal stays a refusal even when the tool is offered.
 	if !refused(t, ctx, rw, "generate", `{"kind":"page","target":"/../../etc/x"}`) {
 		t.Fatal("a path that climbs out of the project was accepted")
+	}
+
+	devMCPE2E(t, ctx, cli, proj)
+}
+
+// devMCPE2E starts a real `trilha dev` on the project and asks its MCP
+// endpoint (spec 195) what an agent asks: the routes, the errors, the log.
+// It stops dev with an interrupt so the app it started stops too, which
+// Windows cannot send to a process, so the part is skipped there.
+func devMCPE2E(t *testing.T, ctx context.Context, cli, proj string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Log("trilha dev MCP: skipped on Windows (no interrupt to stop dev and its app)")
+		return
+	}
+	cmd := exec.CommandContext(ctx, cli, "dev", "--addr", "127.0.0.1:0")
+	cmd.Dir = proj
+	cmd.Stderr = io.Discard
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_ = cmd.Process.Signal(os.Interrupt)
+		_ = cmd.Wait()
+	}()
+	lines := make(chan string, 64)
+	go func() {
+		sc := bufio.NewScanner(stdout)
+		for sc.Scan() {
+			lines <- sc.Text()
+		}
+		close(lines)
+	}()
+	var mcpURL string
+	var printed []string
+	for ready := false; !ready; {
+		select {
+		case l, ok := <-lines:
+			if !ok {
+				t.Fatalf("trilha dev ended:\n%s", strings.Join(printed, "\n"))
+			}
+			printed = append(printed, l)
+			if f := strings.Fields(l); len(f) >= 2 && f[0] == "mcp:" {
+				mcpURL = f[1]
+			}
+			ready = strings.HasPrefix(l, "✓")
+			if strings.HasPrefix(l, "✗") {
+				t.Fatalf("trilha dev did not build:\n%s", strings.Join(printed, "\n"))
+			}
+		case <-time.After(2 * time.Minute):
+			t.Fatalf("trilha dev not ready:\n%s", strings.Join(printed, "\n"))
+		}
+	}
+	go func() {
+		for range lines {
+		}
+	}()
+	if !strings.HasSuffix(mcpURL, "/_trilha/mcp") {
+		t.Fatalf("trilha dev did not print its MCP address:\n%s", strings.Join(printed, "\n"))
+	}
+	t.Logf("trilha dev MCP at %s", mcpURL)
+	call := func(tool, args string) string {
+		t.Helper()
+		body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"` + tool + `","arguments":` + args + `}}`
+		req, err := http.NewRequest(http.MethodPost, mcpURL, strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("MCP-Protocol-Version", "2026-07-28")
+		req.Header.Set("Mcp-Method", "tools/call")
+		req.Header.Set("Mcp-Name", tool)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		var r struct {
+			Result struct {
+				Content []struct{ Text string }
+				IsError bool
+			}
+		}
+		if resp.StatusCode != 200 || json.Unmarshal(b, &r) != nil || r.Result.IsError || len(r.Result.Content) == 0 {
+			t.Fatalf("%s: %d %s", tool, resp.StatusCode, b)
+		}
+		return r.Result.Content[0].Text
+	}
+	if out := call("list_routes", `{"path":"/relatorio"}`); !strings.Contains(out, `"app/relatorio/page.go"`) || !strings.Contains(out, `"pattern": "/relatorio"`) {
+		t.Fatalf("list_routes:\n%s", out)
+	}
+	if out := call("get_errors", `{}`); !strings.Contains(out, `"build": ""`) {
+		t.Fatalf("get_errors on a running app:\n%s", out)
+	}
+	if out := call("get_logs", `{"limit":20}`); !strings.Contains(out, "✓") {
+		t.Fatalf("get_logs:\n%s", out)
+	}
+	if out := call("get_page", `{"path":"mcp"}`); !strings.HasPrefix(out, "# mcp") {
+		t.Fatalf("get_page on dev:\n%.200s", out)
 	}
 }
 

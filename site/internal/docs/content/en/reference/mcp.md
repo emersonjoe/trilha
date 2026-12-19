@@ -43,6 +43,7 @@ That shape works in Claude Desktop, Claude Code and any client that launches a s
 | `get_context` | the project map sliced for one job (`pack`), priced in estimated tokens, within a `budget` | `trilha ctx --pack` |
 | `search_code` | code as `path:line` windows, never a whole file | the project's files, read-only |
 | `get_pattern` | one screen pattern whole: components, snippet, data, accessibility | `trilha ui patterns <name>` |
+| `search_docs`, `get_page` | the documentation of this version, by words or by path/slug | `trilha docs` — the pages embedded in the binary |
 | `generate` | writes a page, route, test or component | `trilha generate` — **only with `--write`** |
 
 Each one is a wrapper: the tool answers what the command answers, byte for byte, and a test
@@ -75,7 +76,7 @@ every log line goes to stderr, where you can watch what the agent asked for:
 
 ```
 trilha mcp 0.43.0 · /path/to/my-project · read-only unless --write; no shell; arguments allow-listed
-tools: describe_project, check, routes, ui_describe, get_context, search_code, get_pattern
+tools: describe_project, check, routes, ui_describe, get_context, search_code, get_pattern, search_docs, get_page
 → trilha ctx --json
 ```
 
@@ -99,8 +100,11 @@ multipart upload, for one — is printed with the reason, the same line the serv
 
 ### Documentation server
 
-The site application serves a read-only Streamable HTTP MCP endpoint at `POST /mcp`. It keeps
-the documentation out of the CLI binary and reads the exact Markdown embedded by the site:
+The site application serves a read-only Streamable HTTP MCP endpoint at `POST /mcp`, over the
+exact Markdown embedded by the site. The CLI carries the same pages for the version installed
+([`trilha docs`](/reference/cli#trilha-docs), and `search_docs`/`get_page` in `trilha mcp` and
+in the [`trilha dev` endpoint](/reference/cli#the-running-app-as-mcp-tools)); the site's server
+answers for the latest release and adds:
 
 | Tool | Answer |
 |---|---|

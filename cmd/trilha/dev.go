@@ -10,6 +10,7 @@ import (
 	"syscall"
 
 	"github.com/emersonjoe/trilha/internal/dev"
+	"github.com/emersonjoe/trilha/site/manual"
 )
 
 func cmdDev(args []string) error {
@@ -37,6 +38,9 @@ func cmdDev(args []string) error {
 		Module: p.Module,
 		Addr:   listen,
 		Out:    os.Stdout,
+		// The dev MCP endpoint answers the documentation of this version too.
+		Version: version,
+		Tools:   manual.Tools(version),
 		Generate: func() error {
 			_, err := generate(p)
 			return err

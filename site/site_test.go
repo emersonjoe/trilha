@@ -265,6 +265,26 @@ func TestInternalLinksResolve(t *testing.T) {
 	}
 }
 
+// A relative href resolves against the page's own address, so on the exported
+// site (trailing slash) it lands on a page that does not exist: the Shell demo
+// in the ui-kit chapter sent readers to /learn/ui-kit/documents, a 404. Every
+// link in a page is absolute, an in-page anchor or another scheme.
+func TestNoRelativeLinks(t *testing.T) {
+	t.Setenv("TRILHA_BASE_PATH", "")
+	re := regexp.MustCompile(`href="([^"]*)"`)
+	for _, p := range allPaths() {
+		_, body := get(t, p)
+		for _, m := range re.FindAllStringSubmatch(body, -1) {
+			href := m[1]
+			if href == "" || strings.HasPrefix(href, "/") || strings.HasPrefix(href, "#") ||
+				strings.HasPrefix(href, "?") || strings.Contains(href, ":") {
+				continue
+			}
+			t.Errorf("%s has the relative link %q", p, href)
+		}
+	}
+}
+
 // Spec 015: a page in one language never links to content in the other
 // (except through the switcher), otherwise the reader silently changes
 // language mid-trail.
