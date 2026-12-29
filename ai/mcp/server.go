@@ -27,6 +27,12 @@ type Server struct {
 	sessions      map[string]time.Time
 	// SessionTTL expires idle HTTP sessions (default 1h).
 	SessionTTL time.Duration
+	// AllowedOrigins are other origins whose pages may call this server over
+	// HTTP, whole and exact: "https://app.example.com". A request without
+	// Origin (every MCP host) and one from the app's own host always pass, and
+	// so does an origin that Config.CORS names; any other gets 403, in every
+	// revision. "*" turns the check off.
+	AllowedOrigins []string
 	// visible, when set, decides per call which tools this caller sees; a
 	// tool it hides cannot be called either. FromRoutes uses it to ask the
 	// route's chain.
@@ -198,6 +204,14 @@ func (s *Server) serve(ctx context.Context, w http.ResponseWriter, r *http.Reque
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return nil
 	}
+	// Every revision since 2025-03-26 says it: the server MUST validate Origin
+	// and answer 403 (#332). Before reading the body, and before a session.
+	if !s.originAllowed(w, r) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		_, err := w.Write(mustJSON(response{JSONRPC: "2.0", Error: &rpcError{Code: codeInvalidRequest, Message: "origin not allowed"}}))
+		return err
+	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, 4<<20))
 	if err != nil {
 		http.Error(w, "bad body", http.StatusBadRequest)
@@ -210,15 +224,7 @@ func (s *Server) serve(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	ctx = context.WithValue(ctx, callerKey{}, r)
 	if isModern(probe, r.Header) {
 		// 2026-07-28 has no sessions: an Mcp-Session-Id is ignored, none is
-		// minted, and every request stands on its own. Without a session to
-		// hold, a page on another origin is refused by its Origin
-		// (Security & Endpoint: MUST, 403), the DNS-rebinding guard.
-		if !sameOrigin(r) {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusForbidden)
-			_, err = w.Write(mustJSON(response{JSONRPC: "2.0", Error: &rpcError{Code: codeInvalidRequest, Message: "origin not allowed"}}))
-			return err
-		}
+		// minted, and every request stands on its own.
 		out, code := s.dispatch(ctx, body, r.Header)
 		if out == nil {
 			w.WriteHeader(http.StatusAccepted)
@@ -281,11 +287,26 @@ func (s *Server) validSession(id string) bool {
 	return true
 }
 
-// sameOrigin accepts a request without Origin (MCP hosts are not browsers)
-// or one whose Origin names the host it was sent to.
-func sameOrigin(r *http.Request) bool {
-	o := r.Header.Get("Origin")
-	if o == "" {
+// originAllowed accepts a request without Origin (MCP hosts are not browsers),
+// one whose Origin names the host it was sent to, one from AllowedOrigins, and
+// one the app's CORS policy already named in the response. A CORS "*" names
+// nobody and does not count. It is not what stops DNS rebinding, where Origin
+// and Host are both the attacker's name: Config.AllowedHosts is.
+func (s *Server) originAllowed(w http.ResponseWriter, r *http.Request) bool {
+	all := r.Header.Values("Origin")
+	if len(all) == 0 {
+		return true
+	}
+	o := all[0]
+	for _, a := range s.AllowedOrigins {
+		if a == "*" || a == o {
+			return true
+		}
+	}
+	if len(all) > 1 || o == "" {
+		return false
+	}
+	if o != "null" && w.Header().Get("Access-Control-Allow-Origin") == o {
 		return true
 	}
 	u, err := url.Parse(o)

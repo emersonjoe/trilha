@@ -3,12 +3,15 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/emersonjoe/trilha"
 	"github.com/emersonjoe/trilha/ai"
 )
 
@@ -373,5 +376,54 @@ func TestServeStdioBothEras(t *testing.T) {
 	}
 	if i := decodeReply(t, []byte(lines[1])); i.Result["protocolVersion"] != "2025-06-18" {
 		t.Fatalf("initialize: %s", lines[1])
+	}
+}
+
+// #332: a page on another origin is refused in every revision, before a
+// session exists. What passes is what somebody named: the server's own list,
+// or the app's CORS policy — and a CORS "*" names nobody.
+func TestOriginInEveryRevision(t *testing.T) {
+	bodies := map[string]string{
+		"2025-11-25": `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}`,
+		"2025-03-26": `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}`,
+		"2026-07-28": `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{` + modernMeta + `}}`,
+	}
+	const friend, evil = "https://amigo.example", "http://evil.example"
+	app := func(cors trilha.CORS, origins ...string) http.Handler {
+		s := NewServer("t", "1")
+		s.AllowedOrigins = origins
+		a := trilha.New(trilha.Config{Env: trilha.Dev, CORS: cors, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+		a.Register(trilha.Route{Pattern: "/mcp", Kind: trilha.KindAPI, Methods: map[string]trilha.HandlerFunc{"POST": s.ServeHTTP}})
+		return a.Handler()
+	}
+	for _, c := range []struct {
+		name string
+		h    http.Handler
+		want map[string]int
+	}{
+		{"alone", app(trilha.CORS{}), map[string]int{"": 200, "http://example.com": 200, friend: 403, evil: 403, "null": 403}},
+		{"list", app(trilha.CORS{}, friend), map[string]int{"": 200, friend: 200, friend + ".evil.example": 403, evil: 403, "null": 403}},
+		{"cors", app(trilha.CORS{Origins: []string{friend}}), map[string]int{friend: 200, evil: 403, "null": 403}},
+		{"cors any", app(trilha.CORS{Origins: []string{"*"}}), map[string]int{"": 200, friend: 403}},
+		{"off", app(trilha.CORS{}, "*"), map[string]int{evil: 200, "null": 200}},
+	} {
+		for rev, body := range bodies {
+			for origin, want := range c.want {
+				rec, _ := post(t, c.h, body, func(h http.Header) {
+					if rev != "2026-07-28" {
+						h.Del("MCP-Protocol-Version")
+					}
+					if origin != "" {
+						h.Set("Origin", origin)
+					}
+				})
+				if rec.Code != want {
+					t.Errorf("%s, %s, Origin %q: %d, want %d: %s", c.name, rev, origin, rec.Code, want, rec.Body)
+				}
+				if rec.Code == 403 && rec.Header().Get("Mcp-Session-Id") != "" {
+					t.Errorf("%s, %s: a refused page got a session", c.name, rev)
+				}
+			}
+		}
 	}
 }

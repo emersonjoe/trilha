@@ -3,6 +3,27 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); semantic
 versioning. This file is written in English only.
 
+## 0.175.0 — 2026-12-29
+
+`ai/mcp` validates `Origin` in every protocol revision (spec 201, #332).
+
+### Security
+
+- **A page of another site can no longer open an MCP session.** The revisions with `initialize`
+  (2025-03-26 to 2025-11-25) answered whatever `Origin` arrived; they now refuse a foreign one with
+  403, as 2026-07-28 already did and the specification requires.
+
+### Added
+
+- `Server.AllowedOrigins`: other origins whose pages may call the server. An origin named by
+  `Config.CORS` passes without being repeated there; a CORS `"*"` does not count.
+
+### Changed
+
+- A browser client on another origin that relied on CORS `"*"` now gets 403: name its origin. MCP
+  hosts send no `Origin` and see no difference.
+- The reference said the check stopped DNS rebinding. It does not; `Config.AllowedHosts` does.
+
 ## 0.174.0 — 2026-12-29
 
 An island with an npm package inside, and still one binary (spec 200, #338).

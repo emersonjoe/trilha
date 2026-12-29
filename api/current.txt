@@ -978,6 +978,7 @@ pkg ai/mcp, type FromRoutesOpts struct, Name string
 pkg ai/mcp, type FromRoutesOpts struct, OpenAPI []byte
 pkg ai/mcp, type FromRoutesOpts struct, Version string
 pkg ai/mcp, type Server struct
+pkg ai/mcp, type Server struct, AllowedOrigins []string
 pkg ai/mcp, type Server struct, SessionTTL time.Duration
 pkg ai/mcp, type ToolInfo struct
 pkg ai/mcp, type ToolInfo struct, Description string
