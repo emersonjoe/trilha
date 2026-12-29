@@ -18,41 +18,58 @@ const InspectorPath = "/_trilha/routes"
 
 // inspectorRoute is one line of the table.
 type inspectorRoute struct {
-	Pattern     string
-	Kind        string
-	Methods     string
-	Source      string
-	Layouts     []string
-	Middlewares []string
+	Pattern     string   `json:"pattern"`
+	Kind        string   `json:"kind"`
+	Methods     string   `json:"methods"`
+	Source      string   `json:"source"`
+	Layouts     []string `json:"layouts,omitempty"`
+	Middlewares []string `json:"middlewares,omitempty"`
 }
 
-type paramValue struct{ Name, Value string }
+type paramValue struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
 
 // match is the answer to "who answers this path".
 type match struct {
-	Path    string
-	Pattern string
-	Params  []paramValue
+	Path    string       `json:"path"`
+	Pattern string       `json:"pattern"`
+	Params  []paramValue `json:"params,omitempty"`
 }
 
 type inspectorData struct {
-	Module   string
-	Routes   []inspectorRoute
-	Asked    string
-	Match    *match
-	Layout   string
-	NotFound string
-	Error    string
-	Setup    string
+	Module   string           `json:"module"`
+	Routes   []inspectorRoute `json:"routes"`
+	Asked    string           `json:"asked,omitempty"`
+	Match    *match           `json:"match,omitempty"`
+	Layout   string           `json:"layout,omitempty"`
+	NotFound string           `json:"notFound,omitempty"`
+	Error    string           `json:"error,omitempty"`
+	Setup    string           `json:"setup,omitempty"`
 }
 
 // renderInspector scans the project and renders the page. The scan happens per
 // request: in dev the tree changes under the browser, and a cached table would
 // be answering about the app of a minute ago.
 func renderInspector(root, module, path string) ([]byte, error) {
-	res, err := scan.Scan(root, module)
+	data, err := inspect(root, module, path)
 	if err != nil {
 		return nil, err
+	}
+	var buf bytes.Buffer
+	if err := inspectorTemplate.Execute(&buf, data); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+// inspect is the data behind the page and behind the dev MCP's list_routes:
+// one scan, two readers.
+func inspect(root, module, path string) (inspectorData, error) {
+	res, err := scan.Scan(root, module)
+	if err != nil {
+		return inspectorData{}, err
 	}
 	data := inspectorData{
 		Module:   res.Module,
@@ -100,11 +117,7 @@ func renderInspector(root, module, path string) ([]byte, error) {
 		m.Path = path
 		data.Match = &m
 	}
-	var buf bytes.Buffer
-	if err := inspectorTemplate.Execute(&buf, data); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
+	return data, nil
 }
 
 // refFile turns a scanned reference into the file a person can open.

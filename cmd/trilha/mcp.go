@@ -19,6 +19,7 @@ import (
 	"github.com/emersonjoe/trilha/internal/openapi"
 	"github.com/emersonjoe/trilha/internal/scan"
 	"github.com/emersonjoe/trilha/internal/uidoc"
+	"github.com/emersonjoe/trilha/site/manual"
 )
 
 // The security posture of this server, because it is the part that is easy to
@@ -110,6 +111,8 @@ func cmdMCP(args []string) error {
 func mcpTools(r *mcpRunner, p *project, write bool) []*ai.Tool {
 	tools := []*ai.Tool{r.describeProject(), r.check(), r.routes(), r.uiDescribe()}
 	tools = append(tools, mcp.ContextTools(mcp.ContextOpts{Root: p.Root, Module: p.Module, Version: version})...)
+	// The documentation of this version, from the binary (spec 195).
+	tools = append(tools, manual.Tools(version)...)
 	if write {
 		tools = append(tools, r.generate())
 	}

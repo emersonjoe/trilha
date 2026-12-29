@@ -67,6 +67,7 @@ Usage:
   trilha hooks [--force]                            write .githooks/pre-commit and point git at it
   trilha precommit [--all]                          staged files within 5,000 tokens and 500 lines of source
   trilha mcp [--write]                              MCP server over stdio for an agent without a shell
+  trilha docs [topic|words] [--lang en|pt]          the documentation of this version, embedded in the binary
   trilha mcp --from-routes [--include /api/v1/*]    the tools mcp.FromRoutes would expose for this API
   trilha migrate next <next-dir> [--out app]        skeleton of app/ and MIGRATION.md from a Next.js project
   trilha client <openapi.json|URL> [--check]       generate the Go client of an API that already exists
@@ -103,6 +104,7 @@ Uso:
   trilha hooks [--force]                              grava .githooks/pre-commit e aponta o git para ele
   trilha precommit [--all]                            arquivos staged dentro de 5.000 tokens e 500 linhas de código
   trilha mcp [--write]                                servidor MCP por stdio, para agente sem shell
+  trilha docs [tópico|palavras] [--lang en|pt]        a documentação desta versão, embutida no binário
   trilha mcp --from-routes [--include /api/v1/*]      as ferramentas que mcp.FromRoutes exporia para esta API
   trilha migrate next <dir-do-next> [--out app]       esqueleto do app/ e MIGRATION.md a partir de um projeto Next.js
   trilha client <openapi.json|URL> [--check]          gera o cliente Go de uma API que já existe
@@ -400,6 +402,11 @@ Idioma: TRILHA_LANG=en|pt (senão LC_ALL, LC_MESSAGES, LANG).
 	"island runtime ok":           {"ui.island.js is in public/", "ui.island.js está em public/"},
 	"island runtime missing":      {"this project uses c.Island but public/ui.island.js is missing", "este projeto usa c.Island mas falta public/ui.island.js"},
 	"island runtime missing hint": {"run `trilha ui` to write the kit files; without it the island shows only its fallback", "rode `trilha ui` para gravar os arquivos do kit; sem ele a ilha mostra só o recuo"},
+	"docs index head":             {"Trilha %s — the documentation of this version, embedded in this binary (%s, %d pages).\n`trilha docs <path|slug>` prints a page as Markdown; `trilha docs <words>` searches.", "Trilha %s — a documentação desta versão, embutida neste binário (%s, %d páginas).\n`trilha docs <caminho|slug>` imprime uma página em Markdown; `trilha docs <palavras>` busca."},
+	"docs search head":            {"no page is called %q; pages that mention it:", "nenhuma página se chama %q; páginas que falam disso:"},
+	"docs none":                   {"no page of this version's documentation matches %q (trilha docs lists them all)", "nenhuma página da documentação desta versão corresponde a %q (trilha docs lista todas)"},
+	"docs ambiguous":              {"%q names more than one page; ask for one by its path:%s", "%q nomeia mais de uma página; peça uma pelo caminho:%s"},
+	"docs lang":                   {"--lang takes en or pt, not %q", "--lang aceita en ou pt, não %q"},
 	"flag mcp write":              {"offer the tool that writes files (generate); off by default", "oferece a ferramenta que grava arquivos (generate); desligada por padrão"},
 	"flag mcp from routes":        {"print the tools mcp.FromRoutes would expose for this project's API, and exit", "imprime as ferramentas que mcp.FromRoutes exporia para a API deste projeto, e sai"},
 	"flag mcp include":            {"with --from-routes: the route patterns to include, comma-separated (default /api/*)", "com --from-routes: os padrões de rota a incluir, separados por vírgula (padrão /api/*)"},

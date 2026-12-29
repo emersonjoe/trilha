@@ -960,11 +960,11 @@ ui.Dialog("perfil-assincrono", "Editar perfil",
 		Node: func() h.Node {
 			return wrap(kit.Shell(nil, kit.ShellOpts{
 				Brand:   h.Text("Acervo"),
-				Current: "documentos",
+				Current: "#documentos",
 				Nav: []kit.NavGroup{
 					{Label: "Trabalho", Items: []kit.NavItem{
 						{Href: "#", Label: "Painel", Icon: "house"},
-						{Href: "documentos", Label: "Documentos", Badge: "12"},
+						{Href: "#documentos", Label: "Documentos", Badge: "12"},
 					}},
 				},
 				User: kit.UserMenu{Name: "Ana Paula", Detail: "ana@acervo.com", Items: []h.Node{
@@ -1685,11 +1685,11 @@ ui.Dialog("async-profile", "Edit profile",
 		Node: func() h.Node {
 			return wrap(kit.Shell(nil, kit.ShellOpts{
 				Brand:   h.Text("Acervo"),
-				Current: "documents",
+				Current: "#documents",
 				Nav: []kit.NavGroup{
 					{Label: "Work", Items: []kit.NavItem{
 						{Href: "#", Label: "Dashboard", Icon: "house"},
-						{Href: "documents", Label: "Documents", Badge: "12"},
+						{Href: "#documents", Label: "Documents", Badge: "12"},
 					}},
 				},
 				User: kit.UserMenu{Name: "Ana Paula", Detail: "ana@acervo.com", Items: []h.Node{

@@ -43,6 +43,7 @@ por stdio. O `cwd` é quem decide o projeto, e nada que o modelo mande muda isso
 | `get_context` | o mapa do projeto recortado para um trabalho (`pack`), com preço em tokens estimados, dentro de um `budget` | `trilha ctx --pack` |
 | `search_code` | código em janelas `caminho:linha`, nunca o arquivo inteiro | os arquivos do projeto, só leitura |
 | `get_pattern` | um padrão de tela inteiro: componentes, snippet, dados, acessibilidade | `trilha ui patterns <nome>` |
+| `search_docs`, `get_page` | a documentação desta versão, por palavras ou por caminho/slug | `trilha docs` — as páginas embutidas no binário |
 | `generate` | grava página, rota, teste ou componente | `trilha generate` — **só com `--write`** |
 
 Cada uma é um invólucro: a ferramenta responde o que o comando responde, byte a byte, e há um
@@ -75,7 +76,7 @@ log vai para o stderr, onde você acompanha o que o agente pediu:
 
 ```
 trilha mcp 0.43.0 · /caminho/do/meu-projeto · read-only unless --write; no shell; arguments allow-listed
-tools: describe_project, check, routes, ui_describe, get_context, search_code, get_pattern
+tools: describe_project, check, routes, ui_describe, get_context, search_code, get_pattern, search_docs, get_page
 → trilha ctx --json
 ```
 
@@ -100,8 +101,11 @@ no log.
 
 ### Servidor de documentação
 
-O aplicativo do site serve um endpoint MCP Streamable HTTP somente leitura em `POST /mcp`. Ele
-mantém a documentação fora do binário da CLI e lê exatamente o Markdown embutido pelo site:
+O aplicativo do site serve um endpoint MCP Streamable HTTP somente leitura em `POST /mcp`,
+sobre exatamente o Markdown embutido pelo site. A CLI carrega as mesmas páginas da versão
+instalada ([`trilha docs`](/pt/referencia/cli#trilha-docs), e `search_docs`/`get_page` no
+`trilha mcp` e no [endpoint do `trilha dev`](/pt/referencia/cli#o-app-rodando-como-ferramentas-mcp));
+o servidor do site responde pela release mais recente e acrescenta:
 
 | Ferramenta | Resposta |
 |---|---|
