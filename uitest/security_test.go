@@ -157,9 +157,25 @@ func TestUIBundledIslandLoadsItsPieces(t *testing.T) {
 			s.WantText("[data-estado]", "Com luz.")
 			s.WaitJS("the light came on demand", pieces+`.some((n) => n.includes("/luz-"))`)
 			s.WaitJS("the model arrived", `document.querySelector("[data-trilha-island]").dataset.modelo === "pronto"`)
-			const models = `performance.getEntriesByType("resource").map((e) => e.name).filter((n) => n.includes("/modelos/"))`
-			s.WaitJS("the model and what it refers to have a version and came once",
-				`((m) => ["gltf", "bin", "png"].every((x) => m.filter((n) => n.includes("." + x + "?v=")).length === 1) && m.length === 3)(`+models+`)`)
+			// An engine may write a line for the preload and another for who used
+			// it: what counts is that only one of them came over the network.
+			var models []string
+			s.Eval(`performance.getEntriesByType("resource").filter((e) => e.name.includes("/modelos/")).map((e) => (e.transferSize > 0 ? "network " : "cache ") + e.initiatorType + " " + e.name)`, &models)
+			for _, ext := range []string{"gltf", "bin", "png"} {
+				n := 0
+				for _, m := range models {
+					if strings.HasPrefix(m, "network ") && strings.Contains(m, "."+ext) {
+						n++
+					}
+					if !strings.Contains(m, "?v=") {
+						n = -1 << 10
+					}
+				}
+				if n != 1 {
+					s.Fail(uitest.Failure{Step: "the model and what it refers to have a version and came once", Want: "one ." + ext + " from the network, and ?v= in all", Got: strings.Join(models, "\n"),
+						Fix: "the loader has to ask for the addresses of island.asset and island.assetURL"})
+				}
+			}
 		} else {
 			s.WantText("[data-estado]", "Seu navegador não tem aceleração gráfica.")
 		}
