@@ -11,7 +11,7 @@ progressivo, seguro por padrão, um binário no fim*. O risco de qualquer roadma
 lista de features do Next.js; o critério de aceitação de cada item abaixo é **resolver um
 problema real de quem escreve o app**, não empatar uma tabela comparativa.
 
-## Onde o Trilha está (dezembro de 2026, v0.172.0)
+## Onde o Trilha está (dezembro de 2026, v0.173.0)
 
 > Esta linha é conferida pelo `scripts/release.sh`: uma release cuja versão não aparece no
 > título acima é recusada antes de escrever qualquer coisa. Foi assim que a seção parou de
@@ -69,7 +69,8 @@ um modal com dados ou uma tabela paginada obrigam a escrever JavaScript à mão.
    `ui.UploadTo`/`ui.UploadBar`/`ui.UploadScript` com `ui.upload.js` à parte, e
    `Ctx.Hijack`/`AllowBody`/`NoReadDeadline` no runtime. **WebSocket fica fora do core por
    decisão**: é transporte, não encosta em rota nem em render, e o app pode pôr
-   `coder/websocket` no go.mod dele — o `Hijack` é a porta.
+   `coder/websocket` no go.mod dele — o `Hijack` é a porta. A 0.173.0 (spec 199) manteve a decisão
+   e pôs em volta dela a guarda (`Ctx.Socket`), as salas (`room`) e o `App.Service`.
 
 **A Fase 1 está fechada.**
 

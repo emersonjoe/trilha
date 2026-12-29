@@ -94,7 +94,7 @@ the output. Calling `Counter` twice with the same name returns the same series.
 | `trilha_requests_total` | counter | `method`, `route`, `status` |
 | `trilha_request_duration_seconds` | histogram | `method`, `route` |
 | `trilha_requests_in_flight` | gauge | — |
-| `trilha_security_events_total` | counter | `kind` (`csrf`, `auth`, `body`, `rate`, `panic`) |
+| `trilha_security_events_total` | counter | `kind` (`csrf`, `origin`, `auth`, `body`, `rate`, `panic`) |
 | `trilha_panics_total` | counter | — |
 | `go_goroutines`, `go_memstats_alloc_bytes`, `go_memstats_sys_bytes` | gauges | — |
 | `go_gc_cycles_total` | counter | — |

@@ -52,6 +52,7 @@ jobs:
           go-version: "1.26"
           cache: false
       - run: make test-otel
+      - run: make test-realtime
       - name: Remove job caches
         if: always() && runner.environment == 'self-hosted'
         run: |

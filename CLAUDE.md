@@ -12,6 +12,7 @@ shell commands, and other important information, read the current plan
   Chromium, Firefox e WebKit. `make test-ui-install` baixa os navegadores uma vez por máquina.
   Cada cenário é um caso de `uitest/JORNADAS.md`.
 - `make test-sql` — stores SQL em SQLite (e PostgreSQL, se instalado).
+- `make test-realtime` — `examples/tempo-real` (WebSocket, salas), módulo próprio.
 - `make golden` — regrava os golden files do gerador após mudar `internal/gen`.
 - `make security` — gofmt/vet, detector de corrida e `govulncheck` fixado e compatível com Go 1.22.
 - `make dev-example` / `make reload` — dev server no exemplo e medição do ciclo de recarga.

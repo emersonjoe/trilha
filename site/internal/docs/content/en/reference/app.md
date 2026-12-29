@@ -316,6 +316,7 @@ typo in the layout does not take the page down. `ui.Head` and the examples alrea
 | `Env() Env` | environment |
 | `Handler() http.Handler` | the root mux, for tests and for embedding in another server |
 | `ListenAndServe() error` | serves with graceful shutdown on SIGINT/SIGTERM; then runs the `OnShutdown` hooks |
+| `Service(name, func(ctx) error)`, `StartServices()` | work that lives while the process does; a dead one fails readiness ([Real time](/reference/realtime#appservice)) |
 | `OnShutdown(func(*App) error)` | registers what to close on exit (pool, queue, flush); `setup.go` may export `Shutdown`, which the generated file registers |
 | `Routes() map[string][]string` | registered patterns and their methods |
 | `OfflineRoutes() []string` | the patterns of the pages that declared `var Offline = true`, sorted: what a service worker is allowed to keep — see [Offline](/cookbook/pwa#offline-the-app-shell-and-an-outbox-of-forms) |
@@ -463,6 +464,7 @@ func TestHome(t *testing.T) {
 | `NewTestClient(t, a *App) *TestClient` | the client with a cookie jar |
 | `(*TestClient) Request`, `Get(path)`, `PostForm(path, values)`, `PostJSON(path, v)` | the requests; `PostForm` carries the CSRF token of the jar and `PostJSON` marshals the value and sends it as `application/json` |
 | `(*TestClient) SubmitForm(res, sel, values, opts...)` | submits the form of a page already received, as the browser would: the fields its HTML carries, `values` over them, its own `action` and `method`, no CSRF header |
+| `(*TestClient) WebSocket(target, opts...) (url, header)` | serves the app on a real port and returns what a WebSocket library's `Dial` takes |
 | `TestOption` | `WithApp`, `WithHeader`, `WithCookie`, `WithSigned`, `WithForm`, `WithJSON`, `WithBody`, `WithFormCSRF`, `WithoutCSRF` |
 | `TestResponse` | `Node`, `WantStatus`, `WantContains`, `WantHeader`, `JSON(&v)`, `Cookie(name)`; embeds `*httptest.ResponseRecorder` |
 

@@ -167,6 +167,7 @@ o arquivo como compara o `trilha_gen.go`, e o app que perdeu a última ilha perd
 | `AllowBody(n int64)` | limite de corpo **desta** requisição, no lugar do `Config.MaxBodyBytes` |
 | `NoReadDeadline() error` | tira o prazo de leitura desta requisição (upload lento não é erro) |
 | `NoWriteDeadline() error` | tira o prazo de escrita (download longo, SSE) |
+| `Socket(SocketOpts) (*Socket, error)` | guarda a abertura de um WebSocket: Origin, limites, métricas, encerramento ([Tempo real](/pt/referencia/tempo-real)) |
 | `Hijack() (net.Conn, *bufio.ReadWriter, error)` | assume a conexão: prazos removidos, e o Trilha não escreve mais nada nela |
 
 O limite padrão é do app; a exceção é da rota. Levante no `middleware.go` da rota, não no
@@ -207,16 +208,18 @@ de UTF-8, máscara, limite de tamanho, escrita concorrente, contrapressão,
 princípio II obriga o framework, não o app), mas não consegue tirar essas linhas do
 framework.
 
-O que faltava era a porta, e ela é o `Hijack`:
+O que o Trilha tem é tudo em volta: o `Ctx.Socket` confere a Origin, limita e conta as conexões, e
+as encerra junto com o app. Use-o, com a biblioteca no meio — veja
+[Tempo real](/pt/referencia/tempo-real). O `Hijack` é a porta nua embaixo dele, para outro protocolo:
 
 ```go
-func WS(c *trilha.Ctx) error {
+func GET(c *trilha.Ctx) error {
 	conn, _, err := c.Hijack() // prazos de leitura e escrita já removidos
 	if err != nil {
 		return err
 	}
 	defer conn.Close()
-	return meuWebsocket.Serve(conn) // coder/websocket, gorilla, o que você escolher
+	return serve(conn)
 }
 ```
 

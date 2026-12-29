@@ -3,6 +3,34 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); semantic
 versioning. This file is written in English only.
 
+## 0.173.0 — 2026-12-29
+
+Real time: a guarded WebSocket, rooms, and services that live with the app (spec 199, #339, #340).
+
+### Added
+
+- **`Ctx.Socket` guards the opening of a WebSocket and registers it.** Another origin is refused
+  with 403 and an `origin` security event, `MaxPerKey` caps the connections of one person (429),
+  `Socket.Allow` limits its messages, and `Check` is asked while the connection is open whether it
+  may stay. The protocol is still a library of your app (`coder/websocket` or another): Trilha
+  reads and writes no frame, as decided in #24.
+- **Package `room`**: who is connected to the same thing. `Hub.Join`, `Broadcast`, `Presence`,
+  bounded queues in both directions with a declared policy for the slow member, a `Run` per room
+  that lives as long as it does, and `Loop`, a fixed-rate step that does not drift.
+- **`App.Service(name, run)`** is a goroutine that lives with the process: started when the app
+  starts serving, cancelled and waited for on the way out, and failing the readiness probe if it
+  dies. `App.StartServices` is for an app mounted through `Handler` and for tests.
+- `TestClient.WebSocket(path)` returns the address and headers a library's `Dial` takes.
+- Metrics: `trilha_sockets_open`, `trilha_rooms_open`, `trilha_room_members`,
+  `trilha_room_dropped_total`, `trilha_room_step_seconds`, `trilha_room_steps_skipped_total`.
+- `examples/tempo-real`: a small game with two players at 30 steps a second.
+
+### Changed
+
+- On the way out the app closes its sockets with 1001 and stops its services before the
+  `OnShutdown` hooks, with `Timeouts.Shutdown` for each part.
+- `Timeouts.Shutdown: NoTimeout` waits without a deadline. It used to not wait at all.
+
 ## 0.172.0 — 2026-12-29
 
 A full-screen application page: canvas, workers and WebAssembly (spec 198, #341).

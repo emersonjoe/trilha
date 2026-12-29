@@ -167,6 +167,7 @@ like it compares `trilha_gen.go`, and an app whose last island is gone loses the
 | `AllowBody(n int64)` | body limit for **this** request, in place of `Config.MaxBodyBytes` |
 | `NoReadDeadline() error` | drops this request's read deadline (a slow upload is not an error) |
 | `NoWriteDeadline() error` | drops the write deadline (long download, SSE) |
+| `Socket(SocketOpts) (*Socket, error)` | guards the opening of a WebSocket: Origin, limits, metrics, shutdown ([Real time](/reference/realtime)) |
 | `Hijack() (net.Conn, *bufio.ReadWriter, error)` | takes the connection over: deadlines cleared, and Trilha writes nothing more on it |
 
 The default limit belongs to the app; the exception belongs to the route. Raise it in the
@@ -206,16 +207,18 @@ deadline, UTF-8 validation, masking, size limits, concurrent writes, backpressur
 The asymmetry decides it: your app can add `coder/websocket` to **its** go.mod (principle II
 binds the framework, not the app), but it cannot take those lines out of the framework.
 
-What was missing was the door, and `Hijack` is it:
+What Trilha does have is everything around it: `Ctx.Socket` checks the Origin, limits and counts
+the connections, and ends them with the app. Use it, with the library in the middle — see
+[Real time](/reference/realtime). `Hijack` is the bare door under it, for another protocol:
 
 ```go
-func WS(c *trilha.Ctx) error {
+func GET(c *trilha.Ctx) error {
 	conn, _, err := c.Hijack() // read and write deadlines already cleared
 	if err != nil {
 		return err
 	}
 	defer conn.Close()
-	return meuWebsocket.Serve(conn) // coder/websocket, gorilla, whatever you picked
+	return serve(conn)
 }
 ```
 

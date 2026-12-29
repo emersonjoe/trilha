@@ -31,7 +31,7 @@ tira de alguém o que ele veio fazer.
 | Preencher e salvar um formulário | dado perdido, gravado duas vezes, ou erro sem saber onde | `TestUIAsyncForm422Focus`, `TestUIBillingScreens`, `TestUINotifyPreferences`, `TestUISwapPostOnce`, `TestUISwapFollowsRedirect`, `TestUISwapRedirectReload`, `TestUISwapFollowFallsBack`, `TestUIRegionFormsNavigate`, `TestUIRegionForm422`, `TestUIComboboxLoadsOnDemand` |
 | Navegar e listar | a tela mostra outra coisa que a barra de endereço; a página chega morta ou muda | `TestUIFragmentSwap`, `TestUIPaginationKeyboard`, `TestUIClientNavFocus`, `TestUIClientNavRunsRegionScripts`, `TestUIBeforeSwapEvent`, `TestUIClientNavAnnounces`, `TestUIClientNavFocusRegion`, `TestUISwapNewestClickWins`, `TestUIRegionLinkRedirect`, `TestUIServerDeclaresURL`, `TestUIPrefetchOnIntent`, `TestUIPrefetchNeedsIntent`, `TestUIPrefetchExpires`, `TestUIPrefetchSaveData`, `TestUIPrefetchRedirectNotKept`, `TestUIAppLinkColourBeatsTheKitBase` |
 | Enviar arquivo | arquivo perdido sem aviso | `TestUIUploadProgress`, `TestUIUploadFollowsRedirect` |
-| Interação rica | componente morto na tela; painel que perde o lugar na lista | `TestUIIslandHydrates`, `TestUIPollKeepsUnchangedFragment`, `TestUIIslandImportIsVersioned`, `TestUIIslandPostRedirects`, `TestUITooltipKeyboard`, `TestUISheetOpensOnDemand`, `TestUISheetSurvivesNavigation`, `TestUISheetEscapeRestoresFocus`, `TestUISheetOnPhone`, `TestUIDialogLoadsOnDemand`, `TestUIChatStreamsWithoutLayoutPerToken`, `TestUIIslandsShareOneObserver`, `TestUIHiddenBeatsTheKitDisplay`, `TestUIHeaderKeepsTheBackgroundHue`, `TestUIIsolatedPageRunsWorkerAndWasm` |
+| Interação rica | componente morto na tela; painel que perde o lugar na lista | `TestUIIslandHydrates`, `TestUIPollKeepsUnchangedFragment`, `TestUIIslandImportIsVersioned`, `TestUIIslandPostRedirects`, `TestUITooltipKeyboard`, `TestUISheetOpensOnDemand`, `TestUISheetSurvivesNavigation`, `TestUISheetEscapeRestoresFocus`, `TestUISheetOnPhone`, `TestUIDialogLoadsOnDemand`, `TestUIChatStreamsWithoutLayoutPerToken`, `TestUIIslandsShareOneObserver`, `TestUIHiddenBeatsTheKitDisplay`, `TestUIHeaderKeepsTheBackgroundHue`, `TestUIIsolatedPageRunsWorkerAndWasm`, `TestUIWebSocketUnderTheDefaultPolicy` |
 | Segurança percebida | script injetado roda; segredo vaza | `TestUISecurityEveryScreen`, `TestUISecretNeverInHTML`, `TestUIRelaxedPolicyStaysOnThePage` |
 
 ## Casos
@@ -419,3 +419,11 @@ tira de alguém o que ele veio fazer.
 - **Dados**: `tela.wasm`, uma soma.
 - **Passos**: abrir `/tela`; esperar o worker responder.
 - **Resultado esperado**: `crossOriginIsolated` verdadeiro na página e no worker; o canvas no lugar da reserva; nenhuma recusa da CSP.
+
+### TestUIWebSocketUnderTheDefaultPolicy — A partida em tempo real abre com a política padrão (#339, #340)
+
+- **Jornada**: interação rica. **Risco**: a pessoa entra e a arena fica parada, porque o navegador recusou a conexão ou o laço não anda.
+- **Pré-condições**: `examples/tempo-real` em produção, sem `CSPExtra`.
+- **Dados**: jogador "ana", sala `central`.
+- **Passos**: escrever o nome; entrar; esperar os quadros.
+- **Resultado esperado**: "1 na arena"; o passo da simulação passa de 30; nenhuma recusa da CSP.

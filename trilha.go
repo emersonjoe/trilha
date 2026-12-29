@@ -339,6 +339,9 @@ type App struct {
 	linkGuardOnce  sync.Once
 	linkLimiter    *Limiter
 
+	services services // service.go
+	sockets  sockets  // socket.go
+
 	metrics    *Metrics
 	instrument bool
 	mReq       *Counter
@@ -346,6 +349,7 @@ type App struct {
 	mInFlight  *Gauge
 	mPanics    *Counter
 	mSec       *Counter
+	mSockets   *Gauge
 
 	obsHealth   string
 	obsMetrics  string
@@ -609,6 +613,7 @@ func (a *App) registerDefaultMetrics() {
 	a.mInFlight = m.Gauge("trilha_requests_in_flight", "Requests being served right now.")
 	a.mPanics = m.Counter("trilha_panics_total", "Panics recovered at the server edge.")
 	a.mSec = m.Counter("trilha_security_events_total", "Requests blocked, by kind of event.", "kind")
+	a.mSockets = m.Gauge("trilha_sockets_open", "Connections opened with Ctx.Socket, by registered route.", "route")
 }
 
 // ListenAndServe serves until SIGINT/SIGTERM, then shuts down gracefully.
@@ -634,17 +639,25 @@ func (a *App) ListenAndServe() error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	a.StartServices()
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
 	a.log.Info("trilha listening", "addr", a.cfg.Addr, "env", string(a.cfg.Env))
 	select {
 	case err := <-errc:
-		return err
-	case <-ctx.Done():
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), or(t.Shutdown, 5*time.Second))
+		// Never listened, or stopped listening: what Setup started ends too.
+		stopCtx, cancel := a.shutdownBudget()
 		defer cancel()
+		return errors.Join(err, a.stopServices(stopCtx))
+	case <-ctx.Done():
+		shutdownCtx, cancel := a.shutdownBudget()
+		defer cancel()
+		// Shutdown does not wait for a hijacked connection nor tells it
+		// anything, so the sockets are ended beside it, within the same budget.
+		ended := make(chan error, 1)
+		go func() { ended <- a.endSockets(shutdownCtx) }()
 		err := srv.Shutdown(shutdownCtx)
-		return errors.Join(err, a.runShutdown())
+		return errors.Join(err, <-ended, a.runShutdown())
 	}
 }
 
@@ -686,19 +699,26 @@ func (a *App) checkSecret() error {
 }
 
 // OnShutdown registers fn to run after the server stopped accepting requests
-// (close pools, flush logs). Hooks run in reverse registration order; setup.go
+// and the sockets and services ended (close pools, flush logs). Hooks run in reverse registration order; setup.go
 // may export func Shutdown(a *trilha.App) error, which the generated main
 // registers for you.
 func (a *App) OnShutdown(fn func(*App) error) { a.shutdown = append(a.shutdown, fn) }
 
-// RunShutdown runs the shutdown hooks now, newest first, and answers whatever
-// they answered. ListenAndServe calls it when the server stops; it is exported
+// RunShutdown ends the sockets and the services, runs the shutdown hooks,
+// newest first, and answers whatever they answered. ListenAndServe calls it when the server stops; it is exported
 // so a test can assert what a hook writes on the way out — a flush nobody can
 // trigger is a flush nobody can check.
 func (a *App) RunShutdown() error { return a.runShutdown() }
 
 func (a *App) runShutdown() error {
+	// A budget for each: a socket that used all of its own must not leave the
+	// services with none.
 	var errs []error
+	for _, stop := range []func(context.Context) error{a.endSockets, a.stopServices} {
+		ctx, cancel := a.shutdownBudget()
+		errs = append(errs, stop(ctx))
+		cancel()
+	}
 	for i := len(a.shutdown) - 1; i >= 0; i-- {
 		if err := a.shutdown[i](a); err != nil {
 			errs = append(errs, err)

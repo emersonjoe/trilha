@@ -94,7 +94,7 @@ Chamar `Counter` duas vezes com o mesmo nome devolve a mesma série.
 | `trilha_requests_total` | contador | `method`, `route`, `status` |
 | `trilha_request_duration_seconds` | histograma | `method`, `route` |
 | `trilha_requests_in_flight` | medidor | — |
-| `trilha_security_events_total` | contador | `kind` (`csrf`, `auth`, `body`, `rate`, `panic`) |
+| `trilha_security_events_total` | contador | `kind` (`csrf`, `origin`, `auth`, `body`, `rate`, `panic`) |
 | `trilha_panics_total` | contador | — |
 | `go_goroutines`, `go_memstats_alloc_bytes`, `go_memstats_sys_bytes` | medidores | — |
 | `go_gc_cycles_total` | contador | — |

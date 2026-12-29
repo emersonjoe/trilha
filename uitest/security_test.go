@@ -120,3 +120,21 @@ func TestUIIsolatedPageRunsWorkerAndWasm(t *testing.T) {
 		}
 	})
 }
+
+// A WebSocket of the page's own host passes the default policy — connect-src
+// 'self' covers ws: and wss: — and the frames arrive at the pace of the server
+// (#339, #340).
+func TestUIWebSocketUnderTheDefaultPolicy(t *testing.T) {
+	uitest.RequireBrowsers(t)
+	uitest.RunWith(t, "../examples/tempo-real", uitest.Config{Env: env}, func(s *uitest.Session) {
+		s.Navigate("/")
+		s.Fill("#nome", "ana")
+		s.Click("button")
+		s.WantText("[data-estado]", "1 na arena")
+		s.WaitJS("the steps keep coming", `Number(document.querySelector("[data-trilha-island]").dataset.passo) > 30`)
+		if v := s.CSPViolations(); len(v) > 0 {
+			s.Fail(uitest.Failure{Step: "CSP", Want: "no violation", Got: strings.Join(v, "; "),
+				Fix: "connect-src 'self' does not cover ws: in this engine: add the wss:// address with Security.CSPExtra"})
+		}
+	})
+}

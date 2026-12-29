@@ -21,6 +21,8 @@ pkg trilha, const OfflineQueuedAtField
 pkg trilha, const ProblemMediaType
 pkg trilha, const Prod Env
 pkg trilha, const ReportPath
+pkg trilha, const SocketGoingAway
+pkg trilha, const SocketPolicy
 pkg trilha, const StatusFail
 pkg trilha, const StatusPass
 pkg trilha, func AddRule(string, func(Field) bool)
@@ -120,9 +122,11 @@ pkg trilha, method (*App) Route(string) (Route, bool)
 pkg trilha, method (*App) Routes() map[string][]string
 pkg trilha, method (*App) RunShutdown() error
 pkg trilha, method (*App) Security() *Security
+pkg trilha, method (*App) Service(string, func(context.Context) error)
 pkg trilha, method (*App) SetErrorPage(ErrorPageFunc)
 pkg trilha, method (*App) SetNotFound(PageFunc)
 pkg trilha, method (*App) SetRootLayout(LayoutFunc)
+pkg trilha, method (*App) StartServices()
 pkg trilha, method (*App) Values() map[string]any
 pkg trilha, method (*BusinessCalendar) Add(time.Time, int) time.Time
 pkg trilha, method (*BusinessCalendar) IsBusinessDay(time.Time) bool
@@ -214,6 +218,7 @@ pkg trilha, method (*Ctx) SetRequest(*http.Request)
 pkg trilha, method (*Ctx) SetSigned(string, string, time.Duration) error
 pkg trilha, method (*Ctx) SetTitle(string)
 pkg trilha, method (*Ctx) Signed(string) (string, bool)
+pkg trilha, method (*Ctx) Socket(SocketOpts) (*Socket, error)
 pkg trilha, method (*Ctx) Standalone() bool
 pkg trilha, method (*Ctx) Status(int)
 pkg trilha, method (*Ctx) Stream() *Stream
@@ -264,6 +269,11 @@ pkg trilha, method (*Settings) Update(*Ctx) error
 pkg trilha, method (*Settings) Values() map[string]string
 pkg trilha, method (*Signer) Sign(string, time.Time) (string, error)
 pkg trilha, method (*Signer) Verify(string, time.Time) (string, bool)
+pkg trilha, method (*Socket) Allow() bool
+pkg trilha, method (*Socket) Context() context.Context
+pkg trilha, method (*Socket) Done()
+pkg trilha, method (*Socket) End(int, string)
+pkg trilha, method (*Socket) OnEnd(func(int, string))
 pkg trilha, method (*Stream) Comment(string) error
 pkg trilha, method (*Stream) Done() <-chan struct{}
 pkg trilha, method (*Stream) Flush()
@@ -275,6 +285,7 @@ pkg trilha, method (*TestClient) PostForm(string, url.Values, ...TestOption) *Te
 pkg trilha, method (*TestClient) PostJSON(string, any, ...TestOption) *TestResponse
 pkg trilha, method (*TestClient) Request(string, string, ...TestOption) *TestResponse
 pkg trilha, method (*TestClient) SubmitForm(*TestResponse, string, url.Values, ...TestOption) *TestResponse
+pkg trilha, method (*TestClient) WebSocket(string, ...TestOption) (string, http.Header)
 pkg trilha, method (*TestResponse) Cookie(string) *http.Cookie
 pkg trilha, method (*TestResponse) JSON(any) *TestResponse
 pkg trilha, method (*TestResponse) Snapshot() PageSnapshot
@@ -699,6 +710,14 @@ pkg trilha, type Snippet []SnippetPart
 pkg trilha, type SnippetPart struct
 pkg trilha, type SnippetPart struct, Match bool
 pkg trilha, type SnippetPart struct, Text string
+pkg trilha, type Socket struct
+pkg trilha, type SocketOpts struct
+pkg trilha, type SocketOpts struct, Check func(context.Context) error
+pkg trilha, type SocketOpts struct, CheckEvery time.Duration
+pkg trilha, type SocketOpts struct, Key string
+pkg trilha, type SocketOpts struct, MaxPerKey int
+pkg trilha, type SocketOpts struct, Messages RateLimit
+pkg trilha, type SocketOpts struct, Origins []string
 pkg trilha, type Stream struct
 pkg trilha, type TestClient struct
 pkg trilha, type TestOption func(*testOptions)
@@ -759,6 +778,7 @@ pkg trilha, var ErrNoVersion
 pkg trilha, var ErrNotFound
 pkg trilha, var ErrRateLimited
 pkg trilha, var ErrSealed
+pkg trilha, var ErrSocketClosed
 pkg trilha, var ErrUnknownKind
 pkg trilha, var ErrVersionFrozen
 pkg trilha, var MaxItems
@@ -1597,6 +1617,57 @@ pkg mail, type Sent struct, To []string
 pkg mail, type Transport interface
 pkg mail, type Transport interface, Deliver(context.Context, string, []string, []byte) error
 pkg mail, var ErrNotConfigured
+pkg room, const Disconnect Slow
+pkg room, const DropOldest Slow
+pkg room, func New[K comparable, M any](Options[K, M]) *Hub[K, M]
+pkg room, method (*Hub) Attach(*trilha.App, string)
+pkg room, method (*Hub) Broadcast(K, M) int
+pkg room, method (*Hub) Close()
+pkg room, method (*Hub) Join(K, string) (*Member[K, M], error)
+pkg room, method (*Hub) Keys() []K
+pkg room, method (*Hub) Presence(K) []string
+pkg room, method (*Hub) Room(K) *Room[K, M]
+pkg room, method (*Member) C() <-chan M
+pkg room, method (*Member) Done() <-chan struct{}
+pkg room, method (*Member) Err() error
+pkg room, method (*Member) Leave()
+pkg room, method (*Member) Room() *Room[K, M]
+pkg room, method (*Member) Say(M) bool
+pkg room, method (*Member) Send(M) bool
+pkg room, method (*Member) Who() string
+pkg room, method (*Room) Arrived() <-chan struct{}
+pkg room, method (*Room) Broadcast(M) int
+pkg room, method (*Room) Inbox() []Said[K, M]
+pkg room, method (*Room) Key() K
+pkg room, method (*Room) Loop(context.Context, time.Duration, func(uint64) error) error
+pkg room, method (*Room) Presence() []string
+pkg room, method (Loop) Run(context.Context, func(uint64) error) error
+pkg room, type Clock interface
+pkg room, type Clock interface, Now() time.Time
+pkg room, type Clock interface, Sleep(context.Context, time.Duration) error
+pkg room, type Hub[K comparable, M any] struct
+pkg room, type Loop struct
+pkg room, type Loop struct, Clock Clock
+pkg room, type Loop struct, Every time.Duration
+pkg room, type Loop struct, MaxSteps int
+pkg room, type Loop struct, Skipped func(int)
+pkg room, type Loop struct, Took func(time.Duration)
+pkg room, type Member[K comparable, M any] struct
+pkg room, type Options struct, Buffer int
+pkg room, type Options struct, Linger time.Duration
+pkg room, type Options struct, Logger *slog.Logger
+pkg room, type Options struct, MaxMembers int
+pkg room, type Options struct, Run func(context.Context, *Room[K, M]) error
+pkg room, type Options struct, Slow Slow
+pkg room, type Options[K comparable, M any] struct
+pkg room, type Room[K comparable, M any] struct
+pkg room, type Said struct, From *Member[K, M]
+pkg room, type Said struct, Msg M
+pkg room, type Said[K comparable, M any] struct
+pkg room, type Slow int
+pkg room, var ErrClosed
+pkg room, var ErrFull
+pkg room, var ErrSlow
 pkg task, const Done State
 pkg task, const Failed State
 pkg task, const Interrupted State

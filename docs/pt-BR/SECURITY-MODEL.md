@@ -82,6 +82,7 @@ recopiada aqui.
 | Ameaça | Controle |
 |---|---|
 | Requisição de outra origem | Token CSRF de duplo envio em todo formulário; o pedido a um `route.go` com os cookies do navegador e sem `Authorization` também é conferido (0.156.0), e o `Config.CSRFForAPI` estende a todo pedido de API. |
+| Outro site abrindo um WebSocket com a sessão do visitante (CSWSH) | O navegador manda o cookie num handshake de qualquer origem, sem preflight e sem token CSRF. O `Ctx.Socket` recusa uma `Origin` que não seja o host do app nem esteja em `SocketOpts.Origins`, com 403 e um evento `origin`, antes do upgrade. **O `Ctx.Hijack` sozinho não confere nada.** Prova: `socket_test.go` `TestSocketChecksTheOrigin`. |
 | Segredo lido pelo tamanho de uma página comprimida (BREACH) | As respostas saem em gzip (0.157.0), por isso o token CSRF escrito na página é mascarado com um pad novo a cada resposta; o segredo do cookie nunca aparece no HTML. Stream de eventos e resposta já codificada nunca são comprimidos. |
 | Cookie editado pelo cliente | A assinatura cobre valor e validade; qualquer mudança falha na verificação. |
 | HTML/JS injetado | O `h` escapa texto e atributo; o `tmpl` escapa por contexto; o `h.Raw` é a única saída explícita. |
@@ -123,6 +124,7 @@ recopiada aqui.
 | Cliente lento segurando conexão | `Timeouts` (cabeçalho 10s, leitura 30s, escrita 60s, ociosa 120s). |
 | Corpo enorme | `Config.MaxBodyBytes` (1 MiB por padrão) responde 413; `MaxHeaderBytes` 64 KiB. |
 | Enxurrada de requisições | Balde de fichas por IP (`Config.RateLimit`, que cobre também os `Config.Upstreams`) e `trilha.Limit` para uma subárvore; 429 com `Retry-After`. O IP do cliente atrás de proxy confiável é a entrada não confiável mais à direita somando todas as linhas de `X-Forwarded-For`. |
+| Conexões longas se acumulando, ou uma inundando o servidor | O `SocketOpts.MaxPerKey` limita por pessoa (429), o `Socket.Allow` limita as mensagens, as filas de uma sala têm teto nos dois sentidos e um membro lento nunca segura os outros. O tamanho da mensagem é da biblioteca (`SetReadLimit`). Sem `Key` não há teto por pessoa. |
 | Uploads enchendo o disco | Arquivo multipart acima de `MaxFormMemory` vai para um arquivo temporário, e o runtime o apaga quando a requisição termina (o net/http só apaga os da requisição que ele entregou). |
 | Handler que entra em pânico derruba o processo | Recuperado na borda, contado em `trilha_panics_total`, respondido como 500. |
 | **Ataque volumétrico, ou o que custa mais ao app do que ao atacante** | **Aberto, e fora de escopo.** Um processo só não absorve isso: é da rede à frente (CDN, WAF, limites do provedor). |
@@ -132,6 +134,7 @@ recopiada aqui.
 | Ameaça | Controle |
 |---|---|
 | Chegar a uma rota sem sessão | Middleware do `auth` sobre a subárvore; `HasRole` para papel. |
+| Conexão que sobrevive à sessão | O `SocketOpts.Check` é perguntado com a conexão aberta e um erro a encerra com 1008. **Desligado por padrão**: sem ele, um socket aberto com sessão válida fica até alguém fechar. |
 | Logout que não desloga | `Store` (por exemplo `MemoryStore`) revoga na hora; sem ele o cookie é sem estado e vale até vencer. |
 | Dependência com vulnerabilidade conhecida | Zero dependências externas no runtime e na CLI, garantido por teste; `govulncheck` em todo CI. |
 | Defeito no parsing de entrada de terceiro | `go test -race` e seis alvos de fuzzing no CI (casamento de rota, `Bind`, cookie assinado, `traceparent`, escape). |

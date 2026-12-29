@@ -311,6 +311,7 @@ digitação no layout não derruba a página. `ui.Head` e os exemplos já usam `
 | `Env() Env` | ambiente |
 | `Handler() http.Handler` | o mux raiz, para testes e para embutir em outro servidor |
 | `ListenAndServe() error` | serve com desligamento gracioso em SIGINT/SIGTERM; depois roda os ganchos de `OnShutdown` |
+| `Service(nome, func(ctx) error)`, `StartServices()` | trabalho que vive enquanto o processo vive; um morto derruba a prontidão ([Tempo real](/pt/referencia/tempo-real#appservice)) |
 | `OnShutdown(func(*App) error)` | registra o que fechar ao encerrar (pool, fila, flush); `setup.go` pode exportar `Shutdown`, que o arquivo gerado registra |
 | `Routes() map[string][]string` | padrões registrados e seus métodos |
 | `OfflineRoutes() []string` | os padrões das páginas que declararam `var Offline = true`, em ordem: o que um service worker pode guardar — veja [Offline](/pt/receitas/pwa#offline-a-casca-do-app-e-um-outbox-de-formularios) |
@@ -460,6 +461,7 @@ func TestHome(t *testing.T) {
 | `NewTestClient(t, a *App) *TestClient` | o cliente com pote de cookies |
 | `(*TestClient) Request`, `Get(caminho)`, `PostForm(caminho, values)`, `PostJSON(caminho, v)` | os pedidos; o `PostForm` leva o token CSRF do pote e o `PostJSON` serializa o valor e manda como `application/json` |
 | `(*TestClient) SubmitForm(res, sel, values, opts...)` | envia o formulário de uma página já recebida, como o navegador: os campos que o HTML carrega, `values` por cima, o `action` e o `method` dele, sem cabeçalho de CSRF |
+| `(*TestClient) WebSocket(target, opts...) (url, header)` | serve o app numa porta de verdade e devolve o que o `Dial` de uma biblioteca de WebSocket recebe |
 | `TestOption` | `WithApp`, `WithHeader`, `WithCookie`, `WithSigned`, `WithForm`, `WithJSON`, `WithBody`, `WithFormCSRF`, `WithoutCSRF` |
 | `TestResponse` | `Node`, `WantStatus`, `WantContains`, `WantHeader`, `JSON(&v)`, `Cookie(nome)`; embute o `*httptest.ResponseRecorder` |
 

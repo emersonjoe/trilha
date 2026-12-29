@@ -81,6 +81,7 @@ the [security reference](https://emersonjoe.github.io/trilha/reference/security)
 | Threat | Control |
 |---|---|
 | Cross-site request from another origin | Double-submit CSRF token on every form; a `route.go` request with the browser's cookies and no `Authorization` is checked too (0.156.0), and `Config.CSRFForAPI` extends it to every API request. |
+| Another site opening a WebSocket on the visitor's session (CSWSH) | The browser sends the cookie with a handshake from any origin, with no preflight and no CSRF token. `Ctx.Socket` refuses an `Origin` that is neither the app's host nor in `SocketOpts.Origins` with 403 and an `origin` event, before the upgrade. **`Ctx.Hijack` alone checks nothing.** Proof: `socket_test.go` `TestSocketChecksTheOrigin`. |
 | Secret read back from the size of a compressed page (BREACH) | Responses are gzipped (0.157.0), so the CSRF token written into the page is masked with a fresh pad in every response; the cookie's secret never appears in the HTML. Event streams and already-encoded responses are never compressed. |
 | Cookie edited by the client | The signature covers value and expiry; any change fails verification. |
 | Injected HTML/JS | `h` escapes text and attributes; `tmpl` escapes per context; `h.Raw` is the one explicit way out. |
@@ -123,6 +124,7 @@ the [security reference](https://emersonjoe.github.io/trilha/reference/security)
 | Slow client holding connections | `Timeouts` (read header 10s, read 30s, write 60s, idle 120s). |
 | Huge body | `Config.MaxBodyBytes` (1 MiB by default) answers 413; `MaxHeaderBytes` 64 KiB. |
 | Request flood | Token bucket per client IP (`Config.RateLimit`, which covers `Config.Upstreams` too) and `trilha.Limit` for one subtree; 429 with `Retry-After`. The client IP behind a trusted proxy is the right-most untrusted entry across every `X-Forwarded-For` line. |
+| Long connections piling up, or one flooding the server | `SocketOpts.MaxPerKey` caps them per person (429), `Socket.Allow` limits the messages, a room's queues are bounded in both directions and a slow member never holds the others. The size of a message is the library's (`SetReadLimit`). Without a `Key` there is no cap per person. |
 | Uploads filling the disk | A multipart file over `MaxFormMemory` spills to a temporary file, and the runtime removes it when the request ends (net/http removes only those of the request it handed out). |
 | A handler that panics takes the process down | Recovered at the edge, counted in `trilha_panics_total`, answered as 500. |
 | **Volumetric attack, or one that costs the app more than it costs the attacker** | **Open, and out of scope.** A single process cannot absorb it: that belongs to the network in front (CDN, WAF, provider limits). |
@@ -132,6 +134,7 @@ the [security reference](https://emersonjoe.github.io/trilha/reference/security)
 | Threat | Control |
 |---|---|
 | Reaching a route without a session | `auth` middleware over the subtree; `HasRole` for role checks. |
+| A connection that outlives its session | `SocketOpts.Check` is asked while the connection is open and an error ends it with 1008. **Off by default**: without it, a socket opened with a valid session stays until somebody closes it. |
 | A logout that does not log out | `Store` (e.g. `MemoryStore`) revokes immediately; without one the cookie is stateless and valid until it expires. |
 | Dependency with a known vulnerability | Zero external dependencies in the runtime and the CLI, enforced by a test; `govulncheck` on every CI run. |
 | A bug in the parsing of third-party input | `go test -race` and six fuzz targets in CI (route matching, `Bind`, signed cookies, `traceparent`, escaping). |
