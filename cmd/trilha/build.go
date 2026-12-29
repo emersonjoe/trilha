@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"os"
@@ -25,6 +26,24 @@ func cmdBuild(args []string) error {
 	if _, err := generate(p); err != nil {
 		return err
 	}
+	// The binary embeds public/islands/, so an old bundle would ship silently.
+	b, err := findBundle(p.Root)
+	if err != nil {
+		return err
+	}
+	if b != nil {
+		stale, err := b.check()
+		if err != nil {
+			return err
+		}
+		if len(stale) > 0 {
+			n, err := b.build(context.Background(), os.Stdout)
+			if err != nil {
+				return err
+			}
+			fmt.Printf(t("bundle done"), n, bundleDir)
+		}
+	}
 	if *out == "" {
 		*out = filepath.Join("bin", filepath.Base(p.Root))
 	}
@@ -33,7 +52,22 @@ func cmdBuild(args []string) error {
 		return err
 	}
 	start := time.Now()
-	cmd := exec.Command("go", "build", "-trimpath", "-ldflags=-s -w", "-o", *out, ".")
+	if err := reportWasm(p.Root); err != nil {
+		return err
+	}
+	if _, err := writeManifest(p.Root); err != nil {
+		return err
+	}
+	goArgs := []string{"build", "-trimpath", "-ldflags=-s -w", "-o", *out}
+	overlay, err := binaryOverlay(p.Root)
+	if err != nil {
+		return err
+	}
+	if overlay != "" {
+		defer os.Remove(overlay)
+		goArgs = append(goArgs, "-overlay", overlay)
+	}
+	cmd := exec.Command("go", append(goArgs, ".")...)
 	cmd.Dir = p.Root
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr

@@ -180,6 +180,9 @@ ui.Card(
 | Medium | `examples/cadastro` | a form with rules: conditional fields, per-field validation (`c.Bind`, `trilha.FieldErrors`, `c.Render`), dependent select, disappearing toast |
 | Complex | `examples/orcamento` | tree-shaped chart of accounts, drill-down, recursive components, dialog, CSV |
 | SSO | `examples/sso` | OpenID Connect login (Entra ID/Keycloak), protected area, required role |
+| Real time | `examples/tempo-real` | a small game over WebSocket: rooms, a 30 steps/s loop, shutdown with 1001; `go.mod` of its own |
+| Bundled island | `examples/ilha-empacotada` | three.js bundled by esbuild into an island, with a chunk that loads on demand; no node to build the binary |
+| Go in the browser | `examples/ilha-go` | one Go package run by the server and by an island, compiled to WebAssembly, with its tests on both sides |
 | Login of your own | `examples/local-login` | session without OIDC (PBKDF2 in the format Python writes) and `/api/` forwarded to an existing API with the session credential |
 | AI | `examples/assistente` | streaming chat, agent with tools, MCP |
 

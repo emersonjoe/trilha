@@ -1,4 +1,4 @@
-.PHONY: test test-otel test-ui test-ui-install test-ui-a test-sql vet fmt security example dev-example golden api reload race fuzz fuzz-long bench bench-results bench-agent bench-agent-agents bench-agent-dry bench-agent-measure bench-agent-verify release spec-status
+.PHONY: test test-otel test-realtime test-bundle test-wasm test-ui test-ui-install test-ui-a test-sql vet fmt security example dev-example golden api reload race fuzz fuzz-long bench bench-results bench-agent bench-agent-agents bench-agent-dry bench-agent-measure bench-agent-verify release spec-status
 
 GOVULNCHECK_VERSION ?= v1.1.4
 SECURITY_GO_VERSION ?= go1.26.12
@@ -11,7 +11,7 @@ spec-status:
 	sh scripts/spec-status.sh
 
 vet:
-	test -z "$$(gofmt -l *.go h internal cmd examples tmpl ui)"
+	test -z "$$(gofmt -l *.go h internal cmd examples tmpl ui room)"
 	go vet ./...
 
 # O módulo opcional do exportador OpenTelemetry: módulo próprio, com o SDK
@@ -19,6 +19,24 @@ vet:
 test-otel:
 	test -z "$$(gofmt -l otel)"
 	cd otel && go vet ./... && go test ./...
+
+# O exemplo de tempo real, com go.mod próprio porque a biblioteca de WebSocket é
+# do app: salas, laço, recusas e encerramento sobre conexões de verdade.
+test-realtime:
+	test -z "$$(gofmt -l examples/tempo-real)"
+	cd examples/tempo-real && go vet ./... && go test -race -count=1 ./...
+
+# O exemplo da ilha empacotada, com o public/islands/ que está commitado: não
+# usa node. O portão do trilha check confere o pacote com o lock e com as fontes.
+test-bundle:
+	test -z "$$(gofmt -l examples/ilha-empacotada)"
+	cd examples/ilha-empacotada && go vet ./... && go test -count=1 ./... && go run github.com/emersonjoe/trilha/cmd/trilha islands build --check
+
+# O exemplo de Go no navegador: compila o pacote para WebAssembly e roda os
+# testes dele nos dois lados. O lado WebAssembly roda no node.
+test-wasm:
+	test -z "$$(gofmt -l examples/ilha-go)"
+	cd examples/ilha-go && go run github.com/emersonjoe/trilha/cmd/trilha wasm build && go vet ./... && go test -count=1 ./... && go run github.com/emersonjoe/trilha/cmd/trilha wasm test
 
 # Testes de UI, camada A (spec 164): o HTML servido, sem navegador — retrato
 # normalizado, token CSRF, nonce, cookies, foco do 422. Já roda dentro do

@@ -49,6 +49,42 @@ used by another goroutine after the handler returns.
 | `Writer() http.ResponseWriter` | direct access (long downloads, WebSocket) |
 | `Written() bool` | whether the response has started |
 
+## The document of the page
+
+The root layout writes `<html>`. A page adds to it without the layout knowing:
+
+| Method | Description |
+|---|---|
+| `SetTitle(s)` / `Title() string` | the title, which the layout reads |
+| `Stylesheet(path)` | a stylesheet of `public/` on this page alone, versioned |
+| `Meta(name, content)` | `<meta name>`, in the place of the layout's with the same name |
+| `Canonical(url)` | `<link rel="canonical">`, in the place of the layout's |
+| `Head(nodes...)` | anything else for the end of `<head>`; a script needs `trilha.NonceAttr(c)` |
+| `BodyClass(classes...)` | classes of `<body>`, beside the layout's |
+| `BodyAttr(name, value)` | an attribute of `<body>`, in the place of the layout's |
+| `Bare()` | no layout at all, root included |
+
+```go
+c.Bare()
+c.SetTitle("Play")
+c.Stylesheet("/game.css")
+c.Meta("theme-color", "#0b1020")
+c.BodyClass("app-full")
+```
+
+A layout may call them too, except `Bare`. In `<head>`, what the root layout wrote comes first, then
+what the layouts inside it added, then the page, so the page's CSS wins between equal rules. A
+stylesheet asked for twice goes out once.
+
+A bare page that does not return `h.Html` gets a minimal document: charset, viewport, title and what
+it added. The site's CSS came with the layout and is not there; `c.Head(ui.Head(c))` brings the kit's.
+Middleware runs as always. Its error page is the site's.
+
+In a fragment there is no document, and these calls add nothing. Under
+[client navigation](/learn/interactivity), a page that calls `Bare`, `Head`, `Stylesheet`, `BodyClass`,
+`BodyAttr`, or `Meta` with `theme-color`, `color-scheme` or `viewport`, loads whole instead of being
+swapped into the current document.
+
 ## HTTP cache
 
 | Method | Description |
@@ -67,7 +103,7 @@ fingerprint that goes in `?v=`.
 
 | Method | Description |
 |---|---|
-| `SetTitle(s)` / `Title() string` | page title, read by layouts |
+| `SetTitle(s)` / `Title() string` | page title, read by layouts; for the rest of the document see [The document of the page](#the-document-of-the-page) |
 | `Set(key, v)` / `Get(key) any` | per-request values (middleware → page → layout) |
 
 ## Islands
@@ -99,6 +135,8 @@ agreed on:
 | `island.post(url, data)` | sends JSON, or sends `Blob`, `File`, `FormData` and `ArrayBuffer` as their native body, always with the token |
 | `island.send(method, url, data)` | the same, for `PUT`, `PATCH` and `DELETE` |
 | `island.swap(url, id)` | replaces a fragment, the way a link with a target does |
+| `island.asset(path)` | the versioned address of a static file, from the folders of `c.IslandAssets` |
+| `island.assetURL(url)` | the same for an address a library already built; an unknown one comes back as it is |
 
 A route that answers `422` comes back as an `IslandInvalid` whose `.fields` is the same
 object a form would have shown; any other failure is an `IslandError` with `.status` and
@@ -128,10 +166,72 @@ another by a relative path — `import { step } from "./engine.js"` — would lo
 browser resolves `./engine.js` against the module's URL and asks for it without the version.
 A page with islands therefore carries an import map, written before any script, that maps
 every module the islands reach through relative or root imports (`./`, `../`, `/`) in
-`public/` to its versioned URL. Nothing changes in the module; a bare import
-(`import x from "preact"`) is left alone, and a `trilha vendor` file is imported by its path
-like any other. An island that arrives in a fragment on a page that had none gets no map —
+`public/` to its versioned URL. Nothing changes in the module, and a dynamic
+`import("./light.js")` counts as long as the path is written there. A bare import
+(`import x from "preact"`) goes where `Config.ImportMap` says, for a file of `trilha vendor`
+or another address, and is left alone when it says nothing:
+
+```go
+cfg.ImportMap = map[string]string{
+	"three":         "/vendor/three.js",
+	"three/addons/": "/vendor/three-addons/", // a folder, both sides ending in a slash
+}
+```
+
+The map does not reach a worker. An island that arrives in a fragment on a page that had none gets no map —
 its own module is still versioned, its imports are not.
+
+### Files the island loads
+
+The import map covers modules. A model, a texture or a sound that the code fetches by path would
+come without its version, and be up to an hour older than the island after a deploy. Say which
+folders the island uses, among its children:
+
+```go
+c.Island("/game.js", props, c.IslandAssets("/models/**", "/audio/*"), fallback)
+```
+
+```js
+loader.load(island.asset("/models/hero.gltf"));
+manager.setURLModifier(island.assetURL); // three.js: the .bin and the textures the .gltf refers to
+```
+
+`*` stays inside a folder and `**` goes below it; mounts count. The list goes in the page, so name
+the folders it uses: whoever opens the page can read the names. In TypeScript, `island.asset` only
+accepts the files that exist, from `trilha gen`. `c.Assets(patterns...)` gives the same map to Go
+code. `trilha dev` logs, once per file, a script that fetched one without its version.
+
+### What comes down first
+
+The page tells the browser about the island's module and its static imports in the HTML, so they
+come down beside it instead of after `ui.island.js` runs. What sits behind an `import()` is not
+included. For an island below the first screen, `trilha.IslandLazy` among the children leaves the
+download and the mount for when it comes near.
+
+```go
+c.Preload("/models/hero.gltf", "fetch")
+c.Preload("/sky.avif", "image", trilha.PriorityHigh)
+c.EarlyHints()                           // 103, before the slow part
+match, err := db.Match(c.Context(), id)
+```
+
+`Preload` takes what will ask for the file: `fetch` (fetch and the loaders built on it, three.js
+included), `image`, `font`, `style` or `script`. No browser preloads sound or video. The link goes
+in `<head>` and in the `Link` header, with the address `c.Asset` and `island.asset` give; if the code
+asks for another address, the file comes down twice, and the browser says so in the console. The
+last argument is a `PreloadOption`, `PriorityHigh` or `PriorityLow`: keep high for the one thing the
+first screen waits for.
+
+Safari does not hand a `fetch` preload to the code that asks for the file: it comes from the cache when
+the preload is done by then, and is downloaded **twice** when it is still coming. Preload the small file
+that names the others, as the `.gltf` above. For a large `.glb`, have the island ask for it as the first
+thing it does: its module already comes down with the page.
+
+`EarlyHints` only acts on HTTP/2. Behind a proxy the app usually speaks HTTP/1.1, and it sends
+nothing: a CDN that does early hints learns them from the `Link` header of earlier answers.
+
+In `examples/ilha-empacotada`, at 1.6 Mbit/s and 150 ms of latency, the model was on the screen in
+1.7 s with the preloads and 2.0 s without.
 
 ### The types the module sees
 
@@ -151,6 +251,11 @@ module at it and an editor checks both sides of the boundary:
 export default function (el, props, island) { … }
 ```
 
+A defined string with constants becomes the list of its values — `type Quality string` with
+`Low Quality = "low"` and `High Quality = "high"` is `"low" | "high"` — so give the field one of them
+even when it has nothing to say. The file is for the editor: `trilha dev` serves it, production
+answers 404, and `trilha audit` points at the other development files left in `public/`.
+
 A field whose type lives in another package of the same module — `[]api.Card`,
 `*contract.Move` — is followed into that package, so the editor sees `Card` and its fields
 too; a type from outside the module (`uuid.UUID`) is `unknown`, and `trilha gen` names the
@@ -167,6 +272,7 @@ like it compares `trilha_gen.go`, and an app whose last island is gone loses the
 | `AllowBody(n int64)` | body limit for **this** request, in place of `Config.MaxBodyBytes` |
 | `NoReadDeadline() error` | drops this request's read deadline (a slow upload is not an error) |
 | `NoWriteDeadline() error` | drops the write deadline (long download, SSE) |
+| `Socket(SocketOpts) (*Socket, error)` | guards the opening of a WebSocket: Origin, limits, metrics, shutdown ([Real time](/reference/realtime)) |
 | `Hijack() (net.Conn, *bufio.ReadWriter, error)` | takes the connection over: deadlines cleared, and Trilha writes nothing more on it |
 
 The default limit belongs to the app; the exception belongs to the route. Raise it in the
@@ -206,16 +312,18 @@ deadline, UTF-8 validation, masking, size limits, concurrent writes, backpressur
 The asymmetry decides it: your app can add `coder/websocket` to **its** go.mod (principle II
 binds the framework, not the app), but it cannot take those lines out of the framework.
 
-What was missing was the door, and `Hijack` is it:
+What Trilha does have is everything around it: `Ctx.Socket` checks the Origin, limits and counts
+the connections, and ends them with the app. Use it, with the library in the middle — see
+[Real time](/reference/realtime). `Hijack` is the bare door under it, for another protocol:
 
 ```go
-func WS(c *trilha.Ctx) error {
+func GET(c *trilha.Ctx) error {
 	conn, _, err := c.Hijack() // read and write deadlines already cleared
 	if err != nil {
 		return err
 	}
 	defer conn.Close()
-	return meuWebsocket.Serve(conn) // coder/websocket, gorilla, whatever you picked
+	return serve(conn)
 }
 ```
 

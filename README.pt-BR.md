@@ -180,6 +180,9 @@ ui.Card(
 | Médio | `examples/cadastro` | formulário com regras: campos condicionais, validação por campo (`c.Bind`, `trilha.FieldErrors`, `c.Render`), seleção dependente, aviso que some |
 | Complexo | `examples/orcamento` | plano de contas em árvore, drill-down, componentes recursivos, diálogo, CSV |
 | SSO | `examples/sso` | login OpenID Connect (Entra ID/Keycloak), área protegida, papel exigido |
+| Tempo real | `examples/tempo-real` | um jogo pequeno por WebSocket: salas, laço de 30 passos/s, encerramento com 1001; `go.mod` próprio |
+| Ilha empacotada | `examples/ilha-empacotada` | three.js empacotado pelo esbuild numa ilha, com um pedaço que só carrega quando pedem; sem node para fazer o binário |
+| Go no navegador | `examples/ilha-go` | um pacote Go rodado pelo servidor e por uma ilha, compilado para WebAssembly, com os testes dos dois lados |
 | Login próprio | `examples/local-login` | sessão sem OIDC (PBKDF2 no formato que o Python grava) e `/api/` encaminhado para uma API existente com a credencial da sessão |
 | IA | `examples/assistente` | chat em streaming, agente com ferramentas, MCP |
 

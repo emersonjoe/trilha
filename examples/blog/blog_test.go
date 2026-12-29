@@ -209,8 +209,10 @@ func TestUS2_FormPostRedirectGetWithCSRF(t *testing.T) {
 	if _, ok := c.posts().Get("sem-token"); ok {
 		t.Fatal("handler ran without CSRF")
 	}
-	c.Get("/blog/novo").WantStatus(200).WantContains(`name="_csrf"`)
-	rec := c.postForm("/blog/novo", "titulo=Meu+Post&corpo=Texto")
+	// O formulário que a página tem, enviado como o navegador envia: o token
+	// sai do campo, não do cabeçalho (#337).
+	page := c.Get("/blog/novo").WantStatus(200)
+	rec := c.SubmitForm(page, "form[action=/blog/novo]", url.Values{"titulo": {"Meu Post"}, "corpo": {"Texto"}})
 	if rec.Code != 303 || rec.Header().Get("Location") != "/blog/meu-post" {
 		t.Fatalf("%d %s", rec.Code, rec.Header().Get("Location"))
 	}
@@ -1409,4 +1411,31 @@ func TestIdiomaDoPedidoEMensagensDoApp(t *testing.T) {
 	c.Get("/idiomas", trilha.WithCookie("trilha_lang", "ht")).WantContains("Sèvis pou migran")
 	// O <html lang> do layout segue o pedido.
 	c.Get("/idiomas?lang=fr").WantContains(`<html lang="fr">`)
+}
+
+// #341 — a tela cheia pede isolamento e WebAssembly; o worker dela declara os
+// seus, e a página vizinha continua com a política estrita.
+func TestTelaCheiaRelaxaSoAsiMesma(t *testing.T) {
+	c := newClient(t, "prod")
+	tela := c.Get("/tela").WantStatus(200).
+		WantHeader("Cross-Origin-Embedder-Policy", "require-corp").
+		WantContains(`data-trilha-island="/tela.js?v=`, "/tela-sim.js?v=", "/tela.wasm?v=",
+			`<link rel="stylesheet" href="/tela.css?v=`, `<body class="tela-corpo">`, `content="#0b1020"`)
+	if s := tela.Body.String(); strings.Contains(s, "ui-header") || strings.Contains(s, "/style.css") {
+		t.Errorf("a moldura do site entrou na tela cheia (#347):\n%s", s)
+	}
+	if csp := tela.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "'wasm-unsafe-eval'") {
+		t.Errorf("a tela não executa wasm: %s", csp)
+	}
+	c.Get("/tela-sim.js").WantStatus(200).WantHeader("Cross-Origin-Embedder-Policy", "require-corp")
+	c.Get("/tela.wasm").WantStatus(200).WantHeader("Content-Type", "application/wasm")
+
+	vizinha := c.Get("/blog").WantStatus(200).WantHeader("Cross-Origin-Embedder-Policy", "").
+		WantContains("ui-header", "/style.css")
+	if s := vizinha.Body.String(); strings.Contains(s, "tela.css") || strings.Contains(s, "tela-corpo") {
+		t.Errorf("a folha da tela cheia vazou:\n%s", s)
+	}
+	if csp := vizinha.Header().Get("Content-Security-Policy"); strings.Contains(csp, "wasm") {
+		t.Errorf("a política relaxada vazou: %s", csp)
+	}
 }

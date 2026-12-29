@@ -40,6 +40,7 @@ type GenOptions struct {
 	Bind    string   // route: the type the body binds to
 	Form    string   // page: the type the form binds to
 	Layout  string   // page: layout.go to write when the folder has none
+	Bare    bool     // page: a whole screen, without the layouts
 	Module  string   // import path of the project, for a type in another package
 	Lang    string   // language of the generated comments; "en" when empty
 }
@@ -68,6 +69,9 @@ func (o GenOptions) texts() (map[string]string, error) {
 // check refuses a flag on a kind that has no use for it, before any file is
 // written: a flag silently ignored is a lesson learned twice.
 func (o GenOptions) check() error {
+	if o.Bare && (o.Kind != "page" || o.Form != "" || o.Layout != "") {
+		return errors.New("--bare is for a page alone, without --form and --layout")
+	}
 	switch o.Kind {
 	case "route":
 		if o.Form != "" || o.Layout != "" {
@@ -277,6 +281,9 @@ func generateRoute(root string, o GenOptions) (GenResult, error) {
 		return res, nil
 	}
 	tmpl := pageTemplate
+	if o.Bare {
+		tmpl = barePageTemplate
+	}
 	if o.Kind == "route" {
 		tmpl = routeTemplate
 	}
@@ -528,6 +535,28 @@ import (
 func Page(c *trilha.Ctx) (h.Node, error) {
 	c.SetTitle("{{.Title}}")
 	return h.Div(
+		h.H1(h.Text("{{.Title}}")),
+{{- range .Params}}
+		h.P(h.Text(c.Param("{{.}}"))),
+{{- end}}
+	), nil
+}
+`
+
+const barePageTemplate = `package {{.Package}}
+
+import (
+	"github.com/emersonjoe/trilha"
+	"github.com/emersonjoe/trilha/h"
+	"github.com/emersonjoe/trilha/ui"
+)
+
+// Page renders GET {{.Pattern}} as a whole screen: no layout, root included.
+func Page(c *trilha.Ctx) (h.Node, error) {
+	c.Bare()
+	c.SetTitle("{{.Title}}")
+	c.Head(ui.Head(c)) // the kit's CSS came with the layout; take it out if you do not use it
+	return h.Main(
 		h.H1(h.Text("{{.Title}}")),
 {{- range .Params}}
 		h.P(h.Text(c.Param("{{.}}"))),

@@ -71,3 +71,15 @@ func TestRelatorioInvalidoNaoImprime(t *testing.T) {
 		t.Fatalf("imprimiu %q", got)
 	}
 }
+
+// Numa página isolada quem recusa é o COEP, e o conserto é outro (#341).
+func TestRelatorioDeCOEPDizOConserto(t *testing.T) {
+	got := post(t, trilha.ReportPath, "application/reports+json", `[{"type":"coep",
+		"url":"http://localhost:8080/tela",
+		"body":{"type":"corp","blockedURL":"https://cdn.exemplo.com/x.png","destination":"image"}}]`)
+	for _, quero := range []string{"COEP refused https://cdn.exemplo.com/x.png", "/tela", "Cross-Origin-Resource-Policy", "Config.Workers"} {
+		if !strings.Contains(got, quero) {
+			t.Fatalf("falta %q em:\n%s", quero, got)
+		}
+	}
+}

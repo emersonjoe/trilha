@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/emersonjoe/trilha/h"
+	"github.com/emersonjoe/trilha/internal/assets"
 )
 
 // Env is the runtime environment.
@@ -137,6 +138,32 @@ type Config struct {
 	// StaticCacheControl replaces the production Cache-Control of files in
 	// Public (default "public, max-age=3600"; dev always sends no-cache).
 	StaticCacheControl string
+	// ImportMap resolves the bare imports of the island modules, for a package
+	// pinned with trilha vendor: {"three": "/vendor/three.js"}. A name ending
+	// in a slash maps a folder: {"three/addons/": "/vendor/three-addons/"}. The
+	// address goes out with the version of the file, like the relative imports.
+	// Workers have no import map; bundle what they import.
+	ImportMap map[string]string
+	// Workers says what a worker script of Public may do, by path
+	// ("/sim.js") or pattern ("/assets/*.worker.js", as in path.Match). A
+	// worker does not inherit the policy of the page that started it: its own
+	// response decides, and without an entry here that is the default policy.
+	Workers map[string]WorkerPolicy
+	// AssetBases gives another origin to the files under a prefix: a bucket or
+	// a CDN for what is too big to travel in the binary.
+	//
+	//	AssetBases: map[string]string{"/models": "https://cdn.example.com/game"}
+	//
+	// In production Asset, Assets and island.asset answer
+	// https://cdn.example.com/game/models/hero.glb?v=… and the default policy
+	// lets the page load images, media, fonts and fetches from there. Scripts,
+	// styles and WebAssembly always come from the app. trilha dev serves
+	// everything itself. See trilha assets push.
+	AssetBases map[string]string
+	// StaticTypes adds media types to the ones the framework knows, by
+	// extension: {".vrm": "model/gltf-binary"}. The answer does not depend on
+	// the machine the binary runs on.
+	StaticTypes map[string]string
 	// StaticHeaders runs for every file served from Public, after the
 	// defaults, and may set any header (immutable for hashed assets, CORP...).
 	StaticHeaders func(name string, hdr http.Header)
@@ -334,6 +361,9 @@ type App struct {
 	linkGuardOnce  sync.Once
 	linkLimiter    *Limiter
 
+	services services // service.go
+	sockets  sockets  // socket.go
+
 	metrics    *Metrics
 	instrument bool
 	mReq       *Counter
@@ -341,6 +371,7 @@ type App struct {
 	mInFlight  *Gauge
 	mPanics    *Counter
 	mSec       *Counter
+	mSockets   *Gauge
 
 	obsHealth   string
 	obsMetrics  string
@@ -358,7 +389,11 @@ type App struct {
 
 	assetMu     sync.RWMutex
 	staticGzip  staticGzip // versioned static files, compressed once (compress.go)
+	siblings    sync.Map   // compressed file + version → whether it matches the original (compress.go)
 	moduleDeps  sync.Map   // module path + "?" + version → the paths it imports (importmap.go)
+	assetBases  []assetBase
+	manifest    assets.Manifest // files the binary does not carry (external.go)
+	assetSets   sync.Map        // patterns → the addresses they match (assetset.go)
 	assets      map[string]assetVersion
 	assetWarned map[string]bool
 }
@@ -410,6 +445,7 @@ func (a *App) applyConfig() {
 	cfg.CSRF = cfg.CSRF.names()
 	a.parseProxies()
 	a.parseMounts()
+	a.loadAssetBases()
 	a.parseUpstreams()
 	// A response without security headers has to be a decision someone can
 	// find later, so it is written down once, at boot.
@@ -604,6 +640,7 @@ func (a *App) registerDefaultMetrics() {
 	a.mInFlight = m.Gauge("trilha_requests_in_flight", "Requests being served right now.")
 	a.mPanics = m.Counter("trilha_panics_total", "Panics recovered at the server edge.")
 	a.mSec = m.Counter("trilha_security_events_total", "Requests blocked, by kind of event.", "kind")
+	a.mSockets = m.Gauge("trilha_sockets_open", "Connections opened with Ctx.Socket, by registered route.", "route")
 }
 
 // ListenAndServe serves until SIGINT/SIGTERM, then shuts down gracefully.
@@ -629,17 +666,25 @@ func (a *App) ListenAndServe() error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	a.StartServices()
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
 	a.log.Info("trilha listening", "addr", a.cfg.Addr, "env", string(a.cfg.Env))
 	select {
 	case err := <-errc:
-		return err
-	case <-ctx.Done():
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), or(t.Shutdown, 5*time.Second))
+		// Never listened, or stopped listening: what Setup started ends too.
+		stopCtx, cancel := a.shutdownBudget()
 		defer cancel()
+		return errors.Join(err, a.stopServices(stopCtx))
+	case <-ctx.Done():
+		shutdownCtx, cancel := a.shutdownBudget()
+		defer cancel()
+		// Shutdown does not wait for a hijacked connection nor tells it
+		// anything, so the sockets are ended beside it, within the same budget.
+		ended := make(chan error, 1)
+		go func() { ended <- a.endSockets(shutdownCtx) }()
 		err := srv.Shutdown(shutdownCtx)
-		return errors.Join(err, a.runShutdown())
+		return errors.Join(err, <-ended, a.runShutdown())
 	}
 }
 
@@ -681,19 +726,26 @@ func (a *App) checkSecret() error {
 }
 
 // OnShutdown registers fn to run after the server stopped accepting requests
-// (close pools, flush logs). Hooks run in reverse registration order; setup.go
+// and the sockets and services ended (close pools, flush logs). Hooks run in reverse registration order; setup.go
 // may export func Shutdown(a *trilha.App) error, which the generated main
 // registers for you.
 func (a *App) OnShutdown(fn func(*App) error) { a.shutdown = append(a.shutdown, fn) }
 
-// RunShutdown runs the shutdown hooks now, newest first, and answers whatever
-// they answered. ListenAndServe calls it when the server stops; it is exported
+// RunShutdown ends the sockets and the services, runs the shutdown hooks,
+// newest first, and answers whatever they answered. ListenAndServe calls it when the server stops; it is exported
 // so a test can assert what a hook writes on the way out — a flush nobody can
 // trigger is a flush nobody can check.
 func (a *App) RunShutdown() error { return a.runShutdown() }
 
 func (a *App) runShutdown() error {
+	// A budget for each: a socket that used all of its own must not leave the
+	// services with none.
 	var errs []error
+	for _, stop := range []func(context.Context) error{a.endSockets, a.stopServices} {
+		ctx, cancel := a.shutdownBudget()
+		errs = append(errs, stop(ctx))
+		cancel()
+	}
 	for i := len(a.shutdown) - 1; i >= 0; i-- {
 		if err := a.shutdown[i](a); err != nil {
 			errs = append(errs, err)

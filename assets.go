@@ -2,12 +2,13 @@ package trilha
 
 import (
 	"fmt"
-	"hash/fnv"
 	"io"
 	"io/fs"
 	"path"
 	"strings"
 	"time"
+
+	"github.com/emersonjoe/trilha/internal/assets"
 )
 
 // immutableCache is what a correctly versioned asset gets: the URL changes
@@ -35,7 +36,15 @@ type assetVersion struct {
 //
 // BasePath is applied, so Asset replaces Base()+path. An unknown file returns
 // the path unchanged (with a warning in the log) rather than breaking the page.
-func (a *App) Asset(p string) string { return a.cfg.BasePath + a.assetPath(p) }
+//
+// With Config.AssetBases, a file under one of its prefixes gets the address of
+// that origin in production.
+func (a *App) Asset(p string) string {
+	if u := a.externalAsset(p); u != "" {
+		return u
+	}
+	return a.cfg.BasePath + a.assetPath(p)
+}
 
 // Asset is App.Asset for a request; see it for details.
 func (c *Ctx) Asset(p string) string { return c.app.Asset(p) }
@@ -81,13 +90,17 @@ func (a *App) assetVersion(name string) string {
 	if cached && a.cfg.Env != Dev {
 		return e.v
 	}
+	external, listed := a.manifest["/"+name]
 	fsys, file, ok := a.staticFile("/" + name)
 	if !ok {
-		return ""
+		return external.V // "" when it is not listed either
 	}
 	st, err := fs.Stat(fsys, file)
 	if err != nil || st.IsDir() {
 		return ""
+	}
+	if listed && external.Size == st.Size() && a.workerPolicy(name) == (WorkerPolicy{}) {
+		return external.V // a mount full of big files is not read to be named
 	}
 	if cached && e.size == st.Size() && e.mod.Equal(st.ModTime()) {
 		return e.v
@@ -97,13 +110,16 @@ func (a *App) assetVersion(name string) string {
 		return ""
 	}
 	defer f.Close()
-	h := fnv.New64a()
+	h := assets.Hash()
 	if _, err := io.Copy(h, f); err != nil {
 		return ""
 	}
-	// Content identity, not a signature: 32 bits are plenty to tell two
-	// versions of the same file apart, and short URLs read better.
-	e = assetVersion{v: fmt.Sprintf("%08x", uint32(h.Sum64())), mod: st.ModTime(), size: st.Size()}
+	// The headers of a declared worker travel with the cached file, so changing
+	// its policy has to change its address too, or a browser keeps the old one.
+	if p := a.workerPolicy(name); p != (WorkerPolicy{}) {
+		fmt.Fprintf(h, "%v", p)
+	}
+	e = assetVersion{v: assets.Version(h), mod: st.ModTime(), size: st.Size()}
 	a.assetMu.Lock()
 	if a.assets == nil {
 		a.assets = map[string]assetVersion{}

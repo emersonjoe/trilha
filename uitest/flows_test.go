@@ -257,6 +257,19 @@ func TestUIIslandsShareOneObserver(t *testing.T) {
 	})
 }
 
+// An island below the fold costs nothing until it comes near the screen: no
+// preload, no download, and then it mounts like any other (#345).
+func TestUILazyIslandWaitsForTheScroll(t *testing.T) {
+	run(t, func(s *uitest.Session) {
+		const asked = `performance.getEntriesByType("resource").some((e) => e.name.includes("/ilha-contador.js"))`
+		s.Navigate("/fluxos/tardia")
+		s.WaitJS("the runtime reached the island", `!!document.querySelector("[data-trilha-lazy][data-trilha-mounted]")`)
+		s.WaitJS("the module was not asked for", "!"+asked)
+		s.Eval(`(window.scrollTo(0, document.body.scrollHeight), 0)`, nil)
+		s.WaitJS("the island mounted", `!!document.querySelector("[data-trilha-lazy] button")`)
+	})
+}
+
 // The combobox's behavior is a file of its own, loaded by ui.js on the page
 // that has one: a page without a combobox does not download it, and the one
 // with it still filters and picks by keyboard (spec 178).
@@ -291,5 +304,39 @@ func TestUIAppLinkColourBeatsTheKitBase(t *testing.T) {
 		})()`, nil)
 		s.WaitJS("the app's colour reached the link",
 			`getComputedStyle(document.getElementById("chip")).color === "rgb(1, 2, 3)"`)
+	})
+}
+
+// hidden hides, whatever display the kit's class declares, and comes back
+// when a script removes it; until-found stays the browser's (#336).
+func TestUIHiddenBeatsTheKitDisplay(t *testing.T) {
+	run(t, func(s *uitest.Session) {
+		s.Navigate("/fluxos/oculto")
+		s.WaitVisible("h1")
+		s.WaitJS("the hidden stack and button are not drawn",
+			`["pilha", "botao"].every((id) => getComputedStyle(document.getElementById(id)).display === "none")`)
+		s.WaitJS("until-found is left to the browser",
+			`getComputedStyle(document.getElementById("achavel")).display === "flex"`)
+		s.Eval(`document.getElementById("pilha").hidden = false`, nil)
+		s.WaitJS("the stack is back as a stack",
+			`getComputedStyle(document.getElementById("pilha")).display === "flex"`)
+	})
+}
+
+// The header is the page's background made translucent, with its hue: over
+// #faf5ef red stays above green and green above blue. Mixed in oklch it lost
+// the hue and came out pink, with blue above green (#335). The colour is read
+// from a pixel because the text of a computed colour varies by engine.
+func TestUIHeaderKeepsTheBackgroundHue(t *testing.T) {
+	run(t, func(s *uitest.Session) {
+		s.Navigate("/fluxos/oculto")
+		s.WaitVisible("#barra")
+		s.WaitJS("the header kept the warm hue", `(() => {
+			const g = document.createElement("canvas").getContext("2d");
+			g.fillStyle = "#fff"; g.fillRect(0, 0, 1, 1);
+			g.fillStyle = getComputedStyle(document.getElementById("barra")).backgroundColor; g.fillRect(0, 0, 1, 1);
+			const [r, gr, b] = g.getImageData(0, 0, 1, 1).data;
+			return r > gr && gr > b;
+		})()`)
 	})
 }

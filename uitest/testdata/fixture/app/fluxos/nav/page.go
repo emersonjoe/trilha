@@ -14,6 +14,7 @@ func Page(c *trilha.Ctx) (h.Node, error) {
 		h.Section(h.ID("regiao"), ui.Navigate(""),
 			h.H1(h.Text("Page A")),
 			h.A(h.ID("ir"), h.Href("/fluxos/nav/b"), h.Text("to B")),
+			h.A(h.ID("ir-wasm"), h.Href("/fluxos/nav/wasm"), h.Text("to the wasm page")),
 			h.A(h.ID("ir-vivo"), h.Href("/fluxos/nav/vivo"), h.Text("to the live page")),
 			h.A(h.ID("ir-foco"), h.Href("/fluxos/nav/foco"), h.Text("to the region page")))), nil
 }

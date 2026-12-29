@@ -167,15 +167,27 @@ first).
   `MCP-Protocol-Version`, `Mcp-Method` and, for `tools/call`, `Mcp-Name` (plain or
   `=?base64?…?=`) are required and must say what the body says, as must every `Mcp-Param-*` of a
   parameter whose schema has `x-mcp-header`; otherwise `400` with `-32020` (HeaderMismatch)
-  before any tool runs. Errors answer `400`, an unknown method `404` with `-32601`. With no
-  session to hold, an `Origin` header naming another host is refused with `403` (the
-  DNS-rebinding guard); MCP hosts send no `Origin` and are not affected.
+  before any tool runs. Errors answer `400`, an unknown method `404` with `-32601`.
 - **`2025-11-25`, `2025-06-18`, `2025-03-26`, with `initialize`.** The requested revision is
   answered; one the server does not know gets `2025-11-25`. Methods: `initialize`, `ping`,
   `tools/list`, `tools/call`; answers are byte for byte those of earlier releases. Over HTTP,
   `initialize` emits `Mcp-Session-Id`; messages without a valid session get `404`; sessions
   expire after `SessionTTL` (1 h) without use; an `MCP-Protocol-Version` header naming a
   revision the server does not speak is `400`.
+
+**Who may call from a browser.** Over HTTP, in every revision, a request whose `Origin` is another
+site is refused with `403` before a session exists. MCP hosts send no `Origin` and are not
+affected. Three things pass: the app's own host, an origin that
+[`Config.CORS`](/reference/app) names, and an origin in the server's own list:
+
+```go
+s := mcp.NewServer("orders", "1.0", tools...)
+s.AllowedOrigins = []string{"https://inspector.example.com"} // "*" turns the check off
+```
+
+A CORS `"*"` does not open the server. This check does not stop DNS rebinding, where the attacker's
+name is in `Origin` and in `Host` alike: for a server on a developer's machine or an internal
+network, set [`Config.AllowedHosts`](/reference/app).
 
 Notifications are accepted without a response (`202`). Only `POST` is accepted (`405` with
 `Allow: POST` for the rest). Body limited to 4 MiB. Not offered: resources, prompts,

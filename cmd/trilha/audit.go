@@ -363,6 +363,24 @@ func runAudit(p *project, vuln bool) []check {
 		add("warn", fmt.Sprintf(t("vendor unpinned"), f), t("vendor unpinned hint"))
 	}
 
+	if files, total, plain, err := embeddedFiles(p.Root); err != nil {
+		add("warn", "public/", err.Error())
+	} else {
+		if total > embeddedBudget {
+			var biggest []string
+			for _, f := range files[:min(10, len(files))] {
+				biggest = append(biggest, fmt.Sprintf("%6.1f MB  %s", float64(f.size)/(1<<20), f.name))
+			}
+			add("warn", fmt.Sprintf(t("assets budget"), total>>20), t("assets budget hint")+"\n"+strings.Join(biggest, "\n"))
+		}
+		if len(plain) > 0 {
+			add("warn", t("assets plain"), t("assets plain hint")+"\n"+strings.Join(plain, "\n"))
+		}
+	}
+	if files := devArtifacts(filepath.Join(p.Root, "public")); len(files) > 0 {
+		add("warn", t("dev artifacts"), t("dev artifacts hint")+"\n"+lastLines(strings.Join(files, "\n"), 10))
+	}
+
 	// Login without a rate limit is a password guessing machine with the
 	// app's own uptime (OWASP ASVS 2.2.1).
 	if loginWithoutLimit(src, os.Getenv("TRILHA_RATE_LIMIT") != "") {
@@ -480,6 +498,31 @@ func isH(fun ast.Expr, names ...string) bool {
 func isString(e ast.Expr, want string) bool {
 	lit, ok := e.(*ast.BasicLit)
 	return ok && lit.Kind == token.STRING && strings.Trim(lit.Value, "`\"") == want
+}
+
+// devArtifacts lists the files of public/ that only a developer reads. A .d.ts
+// is not one: the app does not serve it in production. A .ts that starts with
+// the MPEG sync byte is video.
+func devArtifacts(public string) []string {
+	var out []string
+	_ = filepath.WalkDir(public, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || strings.HasSuffix(p, ".d.ts") {
+			return nil //nolint:nilerr // no public/ is nothing to report
+		}
+		switch filepath.Ext(p) {
+		case ".map", ".tsx", ".jsx":
+		case ".ts":
+			if raw, err := os.ReadFile(p); err != nil || (len(raw) > 0 && raw[0] == 0x47) {
+				return nil //nolint:nilerr // unreadable: another check says so
+			}
+		default:
+			return nil
+		}
+		rel, _ := filepath.Rel(filepath.Dir(public), p)
+		out = append(out, filepath.ToSlash(rel))
+		return nil
+	})
+	return out
 }
 
 // unpinnedVendor lists the modules in public/vendor that vendor.lock does not

@@ -13,6 +13,8 @@ description: Configuração completa de cabeçalhos, proxies, limite de taxa, co
 | `HSTS` | `max-age=31536000; includeSubDomains` (só em HTTPS) | `Strict-Transport-Security` |
 | `PermissionsPolicy` | `camera=(), microphone=(), geolocation=(), payment=(), usb=()` | `Permissions-Policy` |
 | `COOP` | `same-origin` | `Cross-Origin-Opener-Policy` |
+| `COEP` | — (não sai) | `Cross-Origin-Embedder-Policy` |
+| `CORP` | — (não sai) | `Cross-Origin-Resource-Policy` |
 | `FrameOptions` | `DENY` | `X-Frame-Options` |
 | `Referrer` | `strict-origin-when-cross-origin` | `Referrer-Policy` |
 
@@ -41,6 +43,39 @@ a.Security().CSPRemove = map[string][]string{"style-src": {"'unsafe-inline'"}, "
 
 Uma diretiva que fica sem nada vira `'none'`. Os dois são ignorados quando `CSP` está
 definido: uma política escrita à mão é a política inteira.
+
+### Relaxar uma página só
+
+Uma página com canvas, workers ou WebAssembly precisa do que a política padrão recusa, e o resto do
+site não. Cada chamada muda a resposta em que foi feita, e mais nada:
+
+| Chamada | Acrescenta |
+|---|---|
+| `c.AllowWasm()` | `'wasm-unsafe-eval'` ao `script-src` |
+| `c.AllowBlobWorkers()` | `blob:` ao `worker-src` — só para a biblioteca que monta o worker a partir de um blob |
+| `c.AllowBlobImages()` | `blob:` ao `img-src` e ao `connect-src` |
+| `c.CrossOriginIsolate()` | COOP `same-origin` e COEP `require-corp`: `SharedArrayBuffer`, relógio preciso |
+
+Elas editam a política que a resposta já leva, então valem também sobre um `Security.CSP` seu. Uma
+diretiva que a política não tem é escrita a partir daquela que o navegador consultaria no lugar:
+nada que era permitido deixa de ser. Chame em `Page`; depois que a resposta começou não há mais
+cabeçalho para mudar, e o log diz isso.
+
+Um worker que é um arquivo de `public/` não precisa de chamada nenhuma — o `script-src 'self'` já o
+cobre. O que ele precisa é de uma política **própria**: um worker não herda a da página. Sem isto, o
+worker que compila WebAssembly é recusado mesmo quando a página pode, e uma página isolada não
+consegue nem iniciar o worker:
+
+```go
+cfg.Workers = map[string]trilha.WorkerPolicy{
+	"/sim.js":              {Isolated: true, Wasm: true},
+	"/assets/*.worker.js":  {Isolated: true}, // path.Match: o * para na barra
+}
+```
+
+A política é do documento, não do endereço. Um link dentro de uma região `ui.Navigate` carrega de
+verdade a página relaxada, e o `ui.NavigateScript` não escreve nada nela, então quem sai não leva a
+folga junto.
 
 ### Quando a resposta é do hospedeiro
 

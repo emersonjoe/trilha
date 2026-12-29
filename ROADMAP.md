@@ -11,7 +11,7 @@ progressivo, seguro por padrão, um binário no fim*. O risco de qualquer roadma
 lista de features do Next.js; o critério de aceitação de cada item abaixo é **resolver um
 problema real de quem escreve o app**, não empatar uma tabela comparativa.
 
-## Onde o Trilha está (dezembro de 2026, v0.170.0)
+## Onde o Trilha está (dezembro de 2026, v0.181.0)
 
 > Esta linha é conferida pelo `scripts/release.sh`: uma release cuja versão não aparece no
 > título acima é recusada antes de escrever qualquer coisa. Foi assim que a seção parou de
@@ -69,7 +69,8 @@ um modal com dados ou uma tabela paginada obrigam a escrever JavaScript à mão.
    `ui.UploadTo`/`ui.UploadBar`/`ui.UploadScript` com `ui.upload.js` à parte, e
    `Ctx.Hijack`/`AllowBody`/`NoReadDeadline` no runtime. **WebSocket fica fora do core por
    decisão**: é transporte, não encosta em rota nem em render, e o app pode pôr
-   `coder/websocket` no go.mod dele — o `Hijack` é a porta.
+   `coder/websocket` no go.mod dele — o `Hijack` é a porta. A 0.173.0 (spec 199) manteve a decisão
+   e pôs em volta dela a guarda (`Ctx.Socket`), as salas (`room`) e o `App.Service`.
 
 **A Fase 1 está fechada.**
 
@@ -440,7 +441,7 @@ Actions por SHA; **entregue na 0.168.0**, spec 191, sem a assinatura da tag, que
 | Item da avaliação | Decisão | Motivo |
 |---|---|---|
 | ORM, fila, runtime JavaScript no núcleo | não | princípio II; a avaliação também pede que não seja feito |
-| Obrigar React, Vite, bundler | não | quebra "um binário, sem cadeia de build" |
+| Obrigar React, Vite, bundler | não | quebra "um binário, sem cadeia de build"; quem precisa traz o seu em `islands/`, desde a 0.174.0 (spec 200) |
 | Publicar números contra Gin, Echo, Fiber, Next.js | não | decisão registrada na spec 011: comparação de abordagem é verificável, tabela de números entre projetos configurados de formas diferentes é briga, não informação |
 | Repositórios separados (`trilha-ui`, `trilha-auth`…) | não agora | módulos Go separados **dentro deste repositório** (como `bench/`) dão o mesmo isolamento de dependências sem fragmentar versão, CI e issues. Reavaliar na 1.0. A exceção é o que **não é o framework**: `trilha-spec`, `trilha-runner` e `trilha-cloud` são produtos com ciclo próprio (Fase 10, ADR 001 do trilha-spec) |
 | Exportador OpenTelemetry no núcleo | não | o Trilha propaga `traceparent` e registra `trace_id`; exportar spans traz dezenas de dependências. O módulo opcional é o `otel/` (go.mod próprio, como `bench/`), desde a 0.137.0 (#272) |

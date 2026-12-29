@@ -31,8 +31,8 @@ tira de alguém o que ele veio fazer.
 | Preencher e salvar um formulário | dado perdido, gravado duas vezes, ou erro sem saber onde | `TestUIAsyncForm422Focus`, `TestUIBillingScreens`, `TestUINotifyPreferences`, `TestUISwapPostOnce`, `TestUISwapFollowsRedirect`, `TestUISwapRedirectReload`, `TestUISwapFollowFallsBack`, `TestUIRegionFormsNavigate`, `TestUIRegionForm422`, `TestUIComboboxLoadsOnDemand` |
 | Navegar e listar | a tela mostra outra coisa que a barra de endereço; a página chega morta ou muda | `TestUIFragmentSwap`, `TestUIPaginationKeyboard`, `TestUIClientNavFocus`, `TestUIClientNavRunsRegionScripts`, `TestUIBeforeSwapEvent`, `TestUIClientNavAnnounces`, `TestUIClientNavFocusRegion`, `TestUISwapNewestClickWins`, `TestUIRegionLinkRedirect`, `TestUIServerDeclaresURL`, `TestUIPrefetchOnIntent`, `TestUIPrefetchNeedsIntent`, `TestUIPrefetchExpires`, `TestUIPrefetchSaveData`, `TestUIPrefetchRedirectNotKept`, `TestUIAppLinkColourBeatsTheKitBase` |
 | Enviar arquivo | arquivo perdido sem aviso | `TestUIUploadProgress`, `TestUIUploadFollowsRedirect` |
-| Interação rica | componente morto na tela; painel que perde o lugar na lista | `TestUIIslandHydrates`, `TestUIPollKeepsUnchangedFragment`, `TestUIIslandImportIsVersioned`, `TestUIIslandPostRedirects`, `TestUITooltipKeyboard`, `TestUISheetOpensOnDemand`, `TestUISheetSurvivesNavigation`, `TestUISheetEscapeRestoresFocus`, `TestUISheetOnPhone`, `TestUIDialogLoadsOnDemand`, `TestUIChatStreamsWithoutLayoutPerToken`, `TestUIIslandsShareOneObserver` |
-| Segurança percebida | script injetado roda; segredo vaza | `TestUISecurityEveryScreen`, `TestUISecretNeverInHTML` |
+| Interação rica | componente morto na tela; painel que perde o lugar na lista | `TestUIIslandHydrates`, `TestUIPollKeepsUnchangedFragment`, `TestUIIslandImportIsVersioned`, `TestUIIslandPostRedirects`, `TestUITooltipKeyboard`, `TestUISheetOpensOnDemand`, `TestUISheetSurvivesNavigation`, `TestUISheetEscapeRestoresFocus`, `TestUISheetOnPhone`, `TestUIDialogLoadsOnDemand`, `TestUIChatStreamsWithoutLayoutPerToken`, `TestUIIslandsShareOneObserver`, `TestUIHiddenBeatsTheKitDisplay`, `TestUIHeaderKeepsTheBackgroundHue`, `TestUIIsolatedPageRunsWorkerAndWasm`, `TestUIWebSocketUnderTheDefaultPolicy`, `TestUIBundledIslandLoadsItsPieces`, `TestUILazyIslandWaitsForTheScroll`, `TestUIGoIslandAgreesWithTheServer` |
+| Segurança percebida | script injetado roda; segredo vaza | `TestUISecurityEveryScreen`, `TestUISecretNeverInHTML`, `TestUIRelaxedPolicyStaysOnThePage` |
 
 ## Casos
 
@@ -387,3 +387,67 @@ tira de alguém o que ele veio fazer.
 - **Dados**: uma folha do app, carregada depois do kit, com `.chip.is-active { color: rgb(1, 2, 3) }`.
 - **Passos**: abrir a página; adotar a folha do app; ler a cor computada do link.
 - **Resultado esperado**: a cor do link é `rgb(1, 2, 3)`; a regra base do kit tem especificidade zero.
+
+### TestUIHiddenBeatsTheKitDisplay — `hidden` esconde qualquer classe do kit (#336)
+
+- **Jornada**: interação rica. **Risco**: o conteúdo de reserva aparece junto com a ilha, ou um botão que ainda não vale fica clicável.
+- **Pré-condições**: `/fluxos/oculto` com `ui-stack` e `ui-btn` marcados `hidden`, e um `ui-stack` com `hidden="until-found"`.
+- **Dados**: textos fixos da página.
+- **Passos**: abrir a página; ler o `display` calculado; tirar o `hidden` da pilha por script.
+- **Resultado esperado**: os dois primeiros têm `display: none`; o `until-found` continua `flex`; sem o atributo a pilha volta a `flex`.
+
+### TestUIHeaderKeepsTheBackgroundHue — A barra de cima tem a cor do fundo do tema (#335)
+
+- **Jornada**: interação rica. **Risco**: o app com tema próprio aparece com a barra rosada em toda tela.
+- **Pré-condições**: `/fluxos/oculto` com um `.ui-header` sob `--background: #faf5ef`.
+- **Dados**: a cor `#faf5ef`.
+- **Passos**: abrir a página; pintar um pixel branco com a cor calculada da barra por cima; ler o pixel.
+- **Resultado esperado**: vermelho > verde > azul, como no fundo do tema.
+
+### TestUIRelaxedPolicyStaysOnThePage — A política relaxada não atravessa a navegação no cliente (#341)
+
+- **Jornada**: segurança percebida. **Risco**: a permissão de uma página segue quem navega para as outras, ou a página que pediu não a recebe.
+- **Pré-condições**: `/fluxos/nav` e `/fluxos/nav/wasm` com a mesma região `ui.Navigate`; só a segunda chama `c.AllowWasm()`.
+- **Dados**: o menor módulo WebAssembly válido (8 bytes).
+- **Passos**: compilar em `/fluxos/nav`; clicar no link para a página com wasm; compilar; voltar pelo link; compilar.
+- **Resultado esperado**: recusado, aceito, recusado.
+
+### TestUIIsolatedPageRunsWorkerAndWasm — A tela cheia roda worker e WebAssembly isolada (#341)
+
+- **Jornada**: interação rica. **Risco**: o jogo não abre: o navegador não inicia o worker de uma página isolada quando o arquivo dele não traz o próprio cabeçalho.
+- **Pré-condições**: `examples/blog` em produção, com `/tela-sim.js` em `Config.Workers`.
+- **Dados**: `tela.wasm`, uma soma.
+- **Passos**: abrir `/tela`; esperar o worker responder.
+- **Resultado esperado**: `crossOriginIsolated` verdadeiro na página e no worker; o canvas no lugar da reserva; nenhuma recusa da CSP.
+
+### TestUIWebSocketUnderTheDefaultPolicy — A partida em tempo real abre com a política padrão (#339, #340)
+
+- **Jornada**: interação rica. **Risco**: a pessoa entra e a arena fica parada, porque o navegador recusou a conexão ou o laço não anda.
+- **Pré-condições**: `examples/tempo-real` em produção, sem `CSPExtra`.
+- **Dados**: jogador "ana", sala `central`.
+- **Passos**: escrever o nome; entrar; esperar os quadros.
+- **Resultado esperado**: "1 na arena"; o passo da simulação passa de 30; nenhuma recusa da CSP.
+
+### TestUIBundledIslandLoadsItsPieces — A ilha com pacote do npm abre inteira e na versão certa (#338)
+
+- **Jornada**: interação rica. **Risco**: um pedaço chega sem versão e, depois de um deploy, a página nova roda metade do código velho; ou a cena fica morta sem dizer por quê.
+- **Pré-condições**: `examples/ilha-empacotada` em produção, com o `public/islands/` commitado e sem node.
+- **Dados**: um cubo do three.js.
+- **Passos**: abrir a página; conferir que a luz não foi baixada; apertar "Pôr luz". No motor sem WebGL, ler o aviso.
+- **Resultado esperado**: "Com luz.", com o pedaço baixado só no clique; todo arquivo de `/islands/` e de `/modelos/` com `?v=` e baixado uma vez só, inclusive a geometria e a textura que o `.gltf` cita (#343, #345); nenhuma recusa da CSP. Sem WebGL, o aviso no lugar da cena.
+
+### TestUILazyIslandWaitsForTheScroll — A ilha abaixo da dobra só baixa quando chega perto (#345)
+
+- **Jornada**: interação rica. **Risco**: quem só lê o começo da página paga o download do que não viu; ou a ilha nunca monta.
+- **Pré-condições**: `/fluxos/tardia`, com a ilha marcada com `trilha.IslandLazy` depois de 300 linhas.
+- **Dados**: contador começando em 5.
+- **Passos**: abrir; conferir que o módulo não foi pedido; rolar até a ilha.
+- **Resultado esperado**: nenhum pedido do módulo antes da rolagem; depois dela, a ilha montada.
+
+### TestUIGoIslandAgreesWithTheServer — A previsão da ilha é a resposta do servidor (#342)
+
+- **Jornada**: interação rica. **Risco**: a tela mostra um estado e o servidor grava outro, e a pessoa vê o jogo pular.
+- **Pré-condições**: `examples/ilha-go` em produção, com o `trilha wasm build` feito.
+- **Dados**: um corpo em (0,5; 0,5) com velocidade.
+- **Passos**: abrir; apertar "Dar 30 passos" duas vezes.
+- **Resultado esperado**: "O servidor confirmou.", bit a bit; o `.wasm` com `?v=`; nenhuma recusa da CSP.

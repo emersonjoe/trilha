@@ -35,11 +35,12 @@ trilha version
 | `generate crud` | reads a struct and writes the whole thing: listing, create, edit, delete, a store — in memory or in SQL — and a test |
 | `add` | writes a framework recipe into the project: the audit trail, API keys, a settings section |
 | `dev` | `gen` + `go build` + runs the app on an internal port + proxy on `--addr` + reload over SSE + route inspector on `/_trilha/routes`. `--addr` defaults to `127.0.0.1:3000`, this machine only: the port serves error pages with source, the route inspector and `/_trilha/report`. `--addr :3000` opens it to the network (a phone on the same Wi-Fi, a VM) and prints a warning; inside a container (`/.dockerenv`, `/run/.containerenv`, `KUBERNETES_SERVICE_HOST`) the default is `:3000`, so the published port reaches it |
-| `build` | `gen` + `go build -trimpath -ldflags="-s -w"` with `CGO_ENABLED=0` |
+| `build` | `gen` + the island bundle, if `islands/` changed since the last one + `go build -trimpath -ldflags="-s -w"` with `CGO_ENABLED=0` |
 | `export` | `gen` + `go build` + runs with `TRILHA_EXPORT` to produce static HTML |
 | `openapi` | writes the OpenAPI 3.1 document of the API routes (`-o -` to stdout) |
 | `routes` | prints `METHODS PATTERN SOURCE` for each route |
-| `islands build` | compiles `islands/*.ts` into `public/` with the project's `tsc`; `--check` compares |
+| `wasm build`, `wasm test` | compiles the Go packages of `wasm/` for the browser, or runs their tests on both sides |
+| `islands build` | compiles `islands/*.ts` into `public/` with the project's `tsc`, or runs the bundler of `islands/package.json`; `--check` compares |
 | `check` | the single gate: `gen`, `gofmt`, `vet`, `test`, `audit` and `openapi`, in that order, stopping at the first failure |
 | `ctx` | the map of the project — routes, API, types, setup — in one read, as Markdown or JSON |
 | `audit` | security checklist before publishing (see [Security](/reference/security)); among the checks, a route that guards a module held by unit — `auth.Grant("edit", auth.ScopeUnit)` — and never calls `Requirement.In(c, unit)` with the record's unit |
@@ -250,6 +251,7 @@ write that part:
 ```bash
 trilha generate route /api/posts/{id}/comments --methods GET,POST --bind Comment
 trilha generate page /contact --form Contact --layout app/layout.go
+trilha generate page /play --bare      # a whole screen, without the layouts
 trilha generate test /api/posts
 ```
 
@@ -560,6 +562,89 @@ because `go build` has no node: `--check` (and the `islands` gate of `trilha che
 only in a project with `islands/tsconfig.json`) fails on a file that differs, one that is
 missing, and one that carries the banner but whose source is gone.
 
+### With a bundler
+
+`tsc` turns one file into one file, so it does not bring an npm package. When
+`islands/package.json` has a `build` script, `trilha islands build` runs that script instead, with
+the package manager whose lockfile is there. Trilha brings no bundler and does not choose one: the
+script writes ES modules to the folder in the `TRILHA_OUT` variable, and that folder becomes
+`public/islands/`, **whole**. Keep nothing of your own in it.
+
+```json
+{
+  "scripts": { "build": "node build.mjs", "watch": "node build.mjs --watch" },
+  "trilha": { "maxGzipKB": 200 }
+}
+```
+
+| Command | What it does with the bundle |
+|---|---|
+| `trilha islands build` | runs `build`; a failure leaves `public/islands/` as it was |
+| `trilha islands build --check`, `trilha check` | compares `islands/` and `public/islands/` with `islands/bundle.lock`; runs no JavaScript and needs no node |
+| `trilha check` | also fails when an island passes `maxGzipKB`: its module and what it imports statically, compressed |
+| `trilha build` | runs `build` only when the check would fail |
+| `trilha dev` | builds if it is out of date, then runs `watch`; without that script, `build` at every change |
+
+The bundle is old when something in `islands/` changes. If the script reads anything outside it, name
+those files and folders in `trilha.sources`, relative to `islands/`; a script with `..` and without
+`sources` is an error, and `"sources": []` says that what is out there does not decide the bundle.
+
+Commit `public/islands/` and `islands/bundle.lock`. The lock says the bundle is the one made from
+these sources on somebody's machine; it does not prove what the bundler did there. To prove it,
+run `npm ci` and `trilha islands build` in the CI and fail on a `git diff`. Installing the packages
+is always yours to do. The recipe is in [An npm package inside an island](/cookbook/bundled-island).
+
+## trilha assets push
+
+A folder of `public/` with an empty `.external` file stays out of the binary. `trilha build` writes
+in its place `public/assets.manifest.json`, with the version and the size of each file, so the app
+gives out the addresses without having the files.
+
+```bash
+touch public/models/.external
+trilha assets push s3://my-bucket/game?region=sa-east-1   # sends what changed
+trilha assets push s3://my-bucket/game --check            # sends nothing; fails if something is missing
+trilha assets push /srv/cdn/game                          # a folder, for a server of your own
+```
+
+The credentials are `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN`.
+`endpoint=https://…` in the address points at another S3-compatible service. Files that left the
+project stay in the destination: a page still open may ask for them. A CI without the heavy files
+builds with the manifest that is committed. The recipe is in [Files too big for the
+binary](/cookbook/heavy-assets).
+
+`trilha audit` warns when `public/` puts more than 50 MB in the binary, with the ten biggest files,
+and about a file over 4 MB with no [compressed copy](/reference/app#static-files) beside it.
+
+## trilha wasm
+
+A Go package in `wasm/<name>/` runs on both sides: the server imports it, and the browser runs it
+compiled to WebAssembly.
+
+```bash
+trilha wasm build   # wasm/sim/ → public/wasm/sim.wasm, sim.js and sim.d.ts
+trilha wasm test    # the tests of wasm/, here and compiled to WebAssembly (needs node)
+```
+
+`trilha build` and `trilha dev` do the first by themselves. The output has the `wasm_exec.js` of the Go
+that made it, depends on that version, and is not committed: the folder brings its own `.gitignore`.
+A plain `go build` therefore needs `trilha wasm build` before it.
+
+Every exported function of the package becomes a function of the module, with the first letter in lower
+case:
+
+| In Go | In JavaScript | How it crosses |
+|---|---|---|
+| `bool`, `string`, numbers, and types defined over them | `boolean`, `string`, `number` | directly; an integer above 2⁵³ loses digits |
+| `[]byte`, `[]float32`, `[]float64`, `[]int32` | `Uint8Array`, `Float32Array`, `Float64Array`, `Int32Array` | copied once each way |
+| structs, maps and other slices | objects and arrays, typed from the struct | JSON |
+| a last result of type `error`, or a panic | an exception | |
+
+A function that is variadic, generic, returns two values besides the error, or takes a function, a
+channel or an interface stays out, and the build says so. `//trilha:wasm maxGzipKB=700` in the package
+is a size limit that `trilha check` holds. The recipe is in [Go in the
+browser](/cookbook/go-in-the-browser).
+
 ## trilha migrate
 
 Reads a Next.js project and writes the two things that are mechanical about a migration: the
@@ -723,8 +808,9 @@ What is deduced and the `openapi:` directives are in [APIs](/learn/api#the-opena
 
 ## trilha check
 
-Eight gates in one command, in the order that fails cheapest first: `gen`, `islands` (only
-if the project has `islands/tsconfig.json`; see [islands build](#trilha-islands-build)), `gofmt`, `vet`,
+Nine gates in one command, in the order that fails cheapest first: `gen`, `islands` (only
+if the project has `islands/tsconfig.json` or a bundle; see [islands build](#trilha-islands-build)), `wasm` (only if the
+project has `wasm/`), `gofmt`, `vet`,
 `test`, `audit` (without the vulnerability scan, which needs the network), `openapi` (only
 if the project keeps the document — the root `openapi.json` and every copy under `app/`, such
 as the one [`mcp.FromRoutes`](/reference/mcp#your-api-as-tools) embeds) and `i18n` (only if

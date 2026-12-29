@@ -29,6 +29,7 @@ var pacotesPublicos = []apisurface.Package{
 	{Dir: "cache", Name: "cache"},
 	{Dir: "h", Name: "h"},
 	{Dir: "mail", Name: "mail"},
+	{Dir: "room", Name: "room"},
 	{Dir: "task", Name: "task"},
 	{Dir: "webhook", Name: "webhook"},
 	{Dir: "tmpl", Name: "tmpl"},

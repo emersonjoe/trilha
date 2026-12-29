@@ -82,6 +82,8 @@ recopiada aqui.
 | Ameaça | Controle |
 |---|---|
 | Requisição de outra origem | Token CSRF de duplo envio em todo formulário; o pedido a um `route.go` com os cookies do navegador e sem `Authorization` também é conferido (0.156.0), e o `Config.CSRFForAPI` estende a todo pedido de API. |
+| Outro site abrindo um WebSocket com a sessão do visitante (CSWSH) | O navegador manda o cookie num handshake de qualquer origem, sem preflight e sem token CSRF. O `Ctx.Socket` recusa uma `Origin` que não seja o host do app nem esteja em `SocketOpts.Origins`, com 403 e um evento `origin`, antes do upgrade. **O `Ctx.Hijack` sozinho não confere nada.** Prova: `socket_test.go` `TestSocketChecksTheOrigin`. |
+| Outro site chamando o servidor MCP pelo navegador do visitante | O `ai/mcp` recusa com 403, em toda revisão do protocolo, uma `Origin` que não seja o host da app, nem nomeada pelo `Config.CORS`, nem da lista `Server.AllowedOrigins`. O DNS rebinding passa por essa comparação, porque o `Host` também é o nome do atacante: o controle é o `Config.AllowedHosts`, desligado até ser configurado. |
 | Segredo lido pelo tamanho de uma página comprimida (BREACH) | As respostas saem em gzip (0.157.0), por isso o token CSRF escrito na página é mascarado com um pad novo a cada resposta; o segredo do cookie nunca aparece no HTML. Stream de eventos e resposta já codificada nunca são comprimidos. |
 | Cookie editado pelo cliente | A assinatura cobre valor e validade; qualquer mudança falha na verificação. |
 | HTML/JS injetado | O `h` escapa texto e atributo; o `tmpl` escapa por contexto; o `h.Raw` é a única saída explícita. |
@@ -95,6 +97,8 @@ recopiada aqui.
 | Nome de arquivo que escreve um cabeçalho por conta | O nome de um download passa pelo mesmo saneador do nome de um upload e sai como `filename*` percent-encoded mais um `filename` ASCII entre aspas: aspa, separador ou quebra de linha no nome não conseguem acrescentar parâmetro nem linha. |
 | Segredo guardado em claro | O `trilha.Seal` cifra com AES-256-GCM sob uma chave derivada do segredo da app (HKDF-SHA256, chave diferente da que assina), com nonce aleatório e a versão do formato como dado adicional. O `trilha.Secret` é isso mais todas as saídas acidentais fechadas: JSON, `String` e `slog` respondem uma máscara, o `Reveal()` é o único jeito de ler, e o `driver.Valuer` faz o que chega à coluna ser o selo e nunca a string por baixo. **A chave é o segredo da app**: isto protege um dump do banco e um backup, não o operador nem quem tem o ambiente. |
 | Documento enquadrado por uma página de outra origem | Toda resposta leva `X-Frame-Options: DENY` e `frame-ancestors 'none'`. O `Inline` — e só ele — afrouxa o par para a mesma origem naquela resposta, porque um documento que ninguém pode enquadrar não aparece no lugar, que é para o que o `Inline` existe. A folga nunca vale para uma página, para um download, nem para um app que escreveu o próprio `Security.CSP`. |
+| Uma CDN que passa a rodar código na página | O `Config.AssetBases` acrescenta a origem dela só em `img-src`, `media-src`, `font-src` e `connect-src`. Script, estilo e WebAssembly ficam com o endereço da app mesmo sob o prefixo, então quem grava no bucket muda dado, e não código. |
+| Política aberta para uma página e esquecida no site inteiro | `AllowWasm`, `AllowBlobWorkers`, `AllowBlobImages` e `CrossOriginIsolate` mudam uma resposta; o `Config.Workers` nomeia os arquivos de worker que ganham mais que o padrão. É por rota porque o `CSPExtra` abriria toda página, a de login inclusive. `'wasm-unsafe-eval'` não é `'unsafe-eval'`: texto continua sem virar código. A navegação no cliente mantém o documento, e com ele a política, então uma página relaxada é sempre carregada, e deixada, de verdade. Prova: `isolate_test.go` `TestRelaxacaoDaCSPValeSoNaRota`, `uitest` `TestUIRelaxedPolicyStaysOnThePage`. |
 
 ### Repúdio
 
@@ -122,6 +126,7 @@ recopiada aqui.
 | Cliente lento segurando conexão | `Timeouts` (cabeçalho 10s, leitura 30s, escrita 60s, ociosa 120s). |
 | Corpo enorme | `Config.MaxBodyBytes` (1 MiB por padrão) responde 413; `MaxHeaderBytes` 64 KiB. |
 | Enxurrada de requisições | Balde de fichas por IP (`Config.RateLimit`, que cobre também os `Config.Upstreams`) e `trilha.Limit` para uma subárvore; 429 com `Retry-After`. O IP do cliente atrás de proxy confiável é a entrada não confiável mais à direita somando todas as linhas de `X-Forwarded-For`. |
+| Conexões longas se acumulando, ou uma inundando o servidor | O `SocketOpts.MaxPerKey` limita por pessoa (429), o `Socket.Allow` limita as mensagens, as filas de uma sala têm teto nos dois sentidos e um membro lento nunca segura os outros. O tamanho da mensagem é da biblioteca (`SetReadLimit`). Sem `Key` não há teto por pessoa. |
 | Uploads enchendo o disco | Arquivo multipart acima de `MaxFormMemory` vai para um arquivo temporário, e o runtime o apaga quando a requisição termina (o net/http só apaga os da requisição que ele entregou). |
 | Handler que entra em pânico derruba o processo | Recuperado na borda, contado em `trilha_panics_total`, respondido como 500. |
 | **Ataque volumétrico, ou o que custa mais ao app do que ao atacante** | **Aberto, e fora de escopo.** Um processo só não absorve isso: é da rede à frente (CDN, WAF, limites do provedor). |
@@ -131,6 +136,7 @@ recopiada aqui.
 | Ameaça | Controle |
 |---|---|
 | Chegar a uma rota sem sessão | Middleware do `auth` sobre a subárvore; `HasRole` para papel. |
+| Conexão que sobrevive à sessão | O `SocketOpts.Check` é perguntado com a conexão aberta e um erro a encerra com 1008. **Desligado por padrão**: sem ele, um socket aberto com sessão válida fica até alguém fechar. |
 | Logout que não desloga | `Store` (por exemplo `MemoryStore`) revoga na hora; sem ele o cookie é sem estado e vale até vencer. |
 | Dependência com vulnerabilidade conhecida | Zero dependências externas no runtime e na CLI, garantido por teste; `govulncheck` em todo CI. |
 | Defeito no parsing de entrada de terceiro | `go test -race` e seis alvos de fuzzing no CI (casamento de rota, `Bind`, cookie assinado, `traceparent`, escape). |

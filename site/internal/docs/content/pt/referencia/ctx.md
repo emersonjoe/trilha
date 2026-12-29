@@ -49,6 +49,42 @@ usado por outra goroutine depois que o handler devolve.
 | `Writer() http.ResponseWriter` | acesso direto (downloads longos, WebSocket) |
 | `Written() bool` | se a resposta já começou |
 
+## O documento da página
+
+O layout raiz escreve o `<html>`. Uma página acrescenta a ele sem o layout saber:
+
+| Método | Descrição |
+|---|---|
+| `SetTitle(s)` / `Title() string` | o título, que o layout lê |
+| `Stylesheet(caminho)` | uma folha de estilo de `public/` só nesta página, versionada |
+| `Meta(nome, conteudo)` | `<meta name>`, no lugar da que o layout tem com o mesmo nome |
+| `Canonical(url)` | `<link rel="canonical">`, no lugar do que o layout tem |
+| `Head(nos...)` | qualquer outra coisa para o fim do `<head>`; um script precisa de `trilha.NonceAttr(c)` |
+| `BodyClass(classes...)` | classes do `<body>`, ao lado das do layout |
+| `BodyAttr(nome, valor)` | um atributo do `<body>`, no lugar do que o layout tem |
+| `Bare()` | nenhum layout, nem o raiz |
+
+```go
+c.Bare()
+c.SetTitle("Jogar")
+c.Stylesheet("/jogo.css")
+c.Meta("theme-color", "#0b1020")
+c.BodyClass("app-full")
+```
+
+Um layout também pode chamá-los, menos o `Bare`. No `<head>`, o que o layout raiz escreveu vem
+primeiro, depois o que os layouts de dentro somaram, depois a página, então o CSS da página ganha entre
+regras iguais. A folha pedida duas vezes sai uma.
+
+A página sem layout que não devolve `h.Html` ganha um documento mínimo: charset, viewport, título e o
+que ela somou. O CSS do site vinha com o layout e não está lá; `c.Head(ui.Head(c))` traz o do kit. O
+middleware roda como sempre. A página de erro dela é a do site.
+
+Num fragmento não há documento, e essas chamadas não somam nada. Na
+[navegação no cliente](/pt/aprender/interatividade), a página que chama `Bare`, `Head`, `Stylesheet`,
+`BodyClass`, `BodyAttr`, ou `Meta` com `theme-color`, `color-scheme` ou `viewport`, carrega inteira em
+vez de ser trocada dentro do documento atual.
+
 ## Cache HTTP
 
 | Método | Descrição |
@@ -67,7 +103,7 @@ decide é o `If-None-Match` e a data fica como metadado, como pede a RFC 9110. O
 
 | Método | Descrição |
 |---|---|
-| `SetTitle(s)` / `Title() string` | título da página, lido pelos layouts |
+| `SetTitle(s)` / `Title() string` | título da página, lido pelos layouts; para o resto do documento, veja [O documento da página](#o-documento-da-pagina) |
 | `Set(chave, v)` / `Get(chave) any` | valores por requisição (middleware → página → layout) |
 
 ## Ilhas
@@ -98,6 +134,8 @@ redescobrir o token, os cabeçalhos e o formato de erro que o resto do framework
 | `island.post(url, dados)` | manda JSON, ou envia `Blob`, `File`, `FormData` e `ArrayBuffer` como corpo nativo, sempre com o token |
 | `island.send(metodo, url, dados)` | o mesmo, para `PUT`, `PATCH` e `DELETE` |
 | `island.swap(url, id)` | troca um fragmento, como um link com alvo faz |
+| `island.asset(caminho)` | o endereço versionado de um arquivo estático, das pastas do `c.IslandAssets` |
+| `island.assetURL(url)` | o mesmo para um endereço que uma biblioteca já montou; um desconhecido volta como veio |
 
 Uma rota que responde `422` volta como `IslandInvalid`, e o `.fields` dela é o mesmo objeto
 que o formulário mostraria; qualquer outra falha é um `IslandError` com `.status` e
@@ -129,10 +167,72 @@ caminho relativo — `import { passo } from "./motor.js"` — perderia isso: o n
 `./motor.js` a partir da URL do módulo e pede o arquivo sem a versão. Por isso a página com
 ilhas leva um import map, escrito antes de qualquer script, que leva cada módulo de `public/`
 alcançado pelas ilhas por import relativo ou da raiz (`./`, `../`, `/`) à URL versionada dele.
-Nada muda no módulo; o import nu (`import x from "preact"`) fica como está, e o arquivo do
-`trilha vendor` é importado pelo caminho como qualquer outro. A ilha que chega num fragmento,
+Nada muda no módulo, e o `import("./luz.js")` dinâmico conta, desde que o caminho esteja
+escrito ali. O import nu (`import x from "preact"`) vai para onde o `Config.ImportMap` diz —
+um arquivo do `trilha vendor` ou outro endereço — e fica como está quando ele não diz nada:
+
+```go
+cfg.ImportMap = map[string]string{
+	"three":         "/vendor/three.js",
+	"three/addons/": "/vendor/three-addons/", // uma pasta, com barra no fim dos dois lados
+}
+```
+
+O mapa não alcança um worker. A ilha que chega num fragmento,
 numa página que não tinha nenhuma, fica sem mapa — o módulo dela continua versionado, os
 imports dele não.
+
+### Os arquivos que a ilha carrega
+
+O import map cobre módulos. Um modelo, uma textura ou um som que o código busca pelo caminho viria
+sem versão, e até uma hora mais velho que a ilha depois de um deploy. Diga que pastas a ilha usa,
+entre os filhos dela:
+
+```go
+c.Island("/game.js", props, c.IslandAssets("/models/**", "/audio/*"), fallback)
+```
+
+```js
+loader.load(island.asset("/models/hero.gltf"));
+manager.setURLModifier(island.assetURL); // three.js: o .bin e as texturas que o .gltf cita
+```
+
+`*` fica dentro de uma pasta e `**` desce nela; os mounts contam. A lista vai na página, então cite
+as pastas que ela usa: quem abre a página lê os nomes. Em TypeScript, o `island.asset` só aceita os
+arquivos que existem, pelo `trilha gen`. O `c.Assets(padrões...)` dá o mesmo mapa ao código Go. O
+`trilha dev` registra, uma vez por arquivo, o script que buscou um deles sem a versão.
+
+### O que desce primeiro
+
+A página avisa ao navegador, no HTML, qual é o módulo da ilha e o que ele importa estaticamente, e
+eles descem ao lado dela em vez de depois que o `ui.island.js` roda. O que está atrás de um
+`import()` não entra. Para a ilha abaixo da primeira tela, `trilha.IslandLazy` entre os filhos deixa
+o download e a montagem para quando ela chegar perto.
+
+```go
+c.Preload("/models/hero.gltf", "fetch")
+c.Preload("/sky.avif", "image", trilha.PriorityHigh)
+c.EarlyHints()                           // 103, antes da parte lenta
+match, err := db.Match(c.Context(), id)
+```
+
+O `Preload` recebe quem vai pedir o arquivo: `fetch` (o fetch e os carregadores feitos sobre ele,
+three.js inclusive), `image`, `font`, `style` ou `script`. Nenhum navegador pré-carrega som ou vídeo.
+O link vai no `<head>` e no cabeçalho `Link`, com o endereço que o `c.Asset` e o `island.asset` dão;
+se o código pedir outro endereço, o arquivo desce duas vezes, e o navegador diz isso no console. O
+último argumento é um `PreloadOption`, `PriorityHigh` ou `PriorityLow`: guarde o high para a única
+coisa que a primeira tela espera.
+
+O Safari não entrega uma pré-carga `fetch` ao código que pede o arquivo: ele sai do cache se a pré-carga
+já terminou, e desce **duas vezes** se ela ainda está vindo. Pré-carregue o arquivo pequeno que cita os
+outros, como o `.gltf` acima. Num `.glb` grande, faça a ilha pedi-lo logo na primeira linha: o módulo
+dela já desce com a página.
+
+O `EarlyHints` só age em HTTP/2. Atrás de um proxy a app costuma falar HTTP/1.1, e ele não manda
+nada: a CDN que faz early hints aprende com o cabeçalho `Link` das respostas anteriores.
+
+No `examples/ilha-empacotada`, a 1,6 Mbit/s e 150 ms de latência, o modelo ficou na tela em 1,7 s com
+o pré-carregamento e em 2,0 s sem ele.
 
 ### Os tipos que o módulo enxerga
 
@@ -151,6 +251,11 @@ um struct pode alimentar várias ilhas escolhidas por um `switch`. Aponte o mód
 export default function (el, props, island) { … }
 ```
 
+Uma string definida com constantes vira a lista dos valores dela — `type Quality string` com
+`Low Quality = "low"` e `High Quality = "high"` é `"low" | "high"` —, então dê ao campo um deles mesmo
+quando não houver o que dizer. O arquivo é para o editor: o `trilha dev` o serve, a produção responde
+404, e o `trilha audit` aponta os outros arquivos de desenvolvimento deixados em `public/`.
+
 O campo cujo tipo mora em outro pacote do mesmo módulo — `[]api.Carta`, `*contrato.Jogada` —
 é seguido até esse pacote, e o editor enxerga `Carta` e os campos dela também; o tipo de fora
 do módulo (`uuid.UUID`) fica `unknown`, e o `trilha gen` diz o campo e o módulo de onde ele
@@ -167,6 +272,7 @@ o arquivo como compara o `trilha_gen.go`, e o app que perdeu a última ilha perd
 | `AllowBody(n int64)` | limite de corpo **desta** requisição, no lugar do `Config.MaxBodyBytes` |
 | `NoReadDeadline() error` | tira o prazo de leitura desta requisição (upload lento não é erro) |
 | `NoWriteDeadline() error` | tira o prazo de escrita (download longo, SSE) |
+| `Socket(SocketOpts) (*Socket, error)` | guarda a abertura de um WebSocket: Origin, limites, métricas, encerramento ([Tempo real](/pt/referencia/tempo-real)) |
 | `Hijack() (net.Conn, *bufio.ReadWriter, error)` | assume a conexão: prazos removidos, e o Trilha não escreve mais nada nela |
 
 O limite padrão é do app; a exceção é da rota. Levante no `middleware.go` da rota, não no
@@ -207,16 +313,18 @@ de UTF-8, máscara, limite de tamanho, escrita concorrente, contrapressão,
 princípio II obriga o framework, não o app), mas não consegue tirar essas linhas do
 framework.
 
-O que faltava era a porta, e ela é o `Hijack`:
+O que o Trilha tem é tudo em volta: o `Ctx.Socket` confere a Origin, limita e conta as conexões, e
+as encerra junto com o app. Use-o, com a biblioteca no meio — veja
+[Tempo real](/pt/referencia/tempo-real). O `Hijack` é a porta nua embaixo dele, para outro protocolo:
 
 ```go
-func WS(c *trilha.Ctx) error {
+func GET(c *trilha.Ctx) error {
 	conn, _, err := c.Hijack() // prazos de leitura e escrita já removidos
 	if err != nil {
 		return err
 	}
 	defer conn.Close()
-	return meuWebsocket.Serve(conn) // coder/websocket, gorilla, o que você escolher
+	return serve(conn)
 }
 ```
 

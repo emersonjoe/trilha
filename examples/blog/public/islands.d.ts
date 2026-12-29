@@ -23,10 +23,24 @@ export interface OrdemProps {
   ordem: string[];
 }
 
+/**
+ * TelaProps leva à ilha os endereços com a versão do conteúdo: um endereço
+ * escrito dentro do .js não passa pelo c.Asset.
+ */
+export interface TelaProps {
+  worker: string;
+  wasm: string;
+}
+
 /** The props of each island, by the module path given to c.Island. */
 export interface TrilhaIslandProps {
   "/ilha-editor.js": EditorProps;
   "/ilha-ordem.js": OrdemProps;
+  "/tela.js": TelaProps;
+}
+
+/** The files each island may ask island.asset for, from c.IslandAssets. */
+export interface TrilhaIslandAssets {
 }
 
 /** The error island.get, island.post and island.send throw when the route said no. */
@@ -46,11 +60,15 @@ export interface IslandInvalid extends IslandError {
 }
 
 /** The way back to the server, given to the mount function as its third argument. */
-export interface TrilhaIsland {
+export interface TrilhaIsland<A extends string = string> {
   /** The CSRF token of this response, the same one every form of the page carries. */
   csrf(): string;
   /** Aborted when the element leaves the page, so a swapped-away island stops writing. */
   readonly signal: AbortSignal;
+  /** The versioned address of a static file, from the folders given to c.IslandAssets. */
+  asset(path: A): string;
+  /** The same for an address already built, such as what a .gltf refers to; an unknown one comes back as it is. */
+  assetURL(url: string): string;
   get<T = unknown>(url: string): Promise<T>;
   post<T = unknown>(url: string, data?: unknown): Promise<T>;
   send<T = unknown>(method: string, url: string, data?: unknown): Promise<T>;
@@ -62,5 +80,5 @@ export interface TrilhaIsland {
 export type IslandMount<S extends keyof TrilhaIslandProps> = (
   el: HTMLElement,
   props: TrilhaIslandProps[S],
-  island: TrilhaIsland,
+  island: TrilhaIsland<S extends keyof TrilhaIslandAssets ? TrilhaIslandAssets[S] : string>,
 ) => void;

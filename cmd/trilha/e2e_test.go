@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -149,6 +150,15 @@ func TestE2E(t *testing.T) {
 	}
 	os.Remove(agents)
 	os.Remove(filepath.Join(proj, "CLAUDE.md"))
+	// #346: a marked folder stays out of the binary, which carries its list.
+	os.MkdirAll(filepath.Join(proj, "public", "pesados"), 0o755)
+	os.WriteFile(filepath.Join(proj, "public", "pesados", ".external"), nil, 0o644)
+	os.WriteFile(filepath.Join(proj, "public", "pesados", "a.glb"), []byte("content that is too heavy to embed"), 0o644)
+	run(t, proj, cli, "build", "-o", "bin/app")
+	if b, _ := os.ReadFile(filepath.Join(proj, exeName("bin/app"))); !bytes.Contains(b, []byte("/pesados/a.glb")) || bytes.Contains(b, []byte("content that is too heavy")) {
+		t.Fatal("the marked folder: the binary has the files, or lacks the manifest")
+	}
+	os.RemoveAll(filepath.Join(proj, "public", "pesados"))
 	run(t, proj, cli, "build", "-o", "bin/app")
 	os.Setenv("TRILHA_SECRET", strings.Repeat("s", 32))
 	if out := run(t, proj, cli, "audit", "--no-vuln"); !strings.Contains(out, "✓ TRILHA_SECRET set") || !strings.Contains(out, "✓ trilha_gen.go up to date") {
@@ -316,6 +326,14 @@ func TestE2E(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(proj, "trilha_gen.go")); !strings.Contains(string(b), "/blog/{slug}") {
 		t.Fatal("generate must leave trilha_gen.go up to date")
 	}
+	// #347: a page without the frame of the site compiles and stands alone.
+	run(t, proj, cli, "generate", "page", "/jogar", "--bare")
+	if b, _ := os.ReadFile(filepath.Join(proj, "app", "jogar", "page.go")); !strings.Contains(string(b), "c.Bare()") {
+		t.Fatalf("--bare: %s", b)
+	}
+	run(t, proj, "go", "vet", "./app/jogar")
+	os.RemoveAll(filepath.Join(proj, "app", "jogar"))
+	run(t, proj, cli, "gen")
 	again := exec.Command(cli, "generate", "page", "/blog/{slug}")
 	again.Dir = proj
 	if out, err := again.CombinedOutput(); err == nil || !strings.Contains(string(out), "--force") {
@@ -1355,7 +1373,7 @@ func Page(c *trilha.Ctx) (h.Node, error) {
 		`"/counter.js": CounterProps;`,
 		"start: number;",
 		"tags?: string[];",
-		"export interface TrilhaIsland {",
+		"export interface TrilhaIsland<A extends string = string> {",
 	} {
 		if !strings.Contains(string(got), want) {
 			t.Fatalf("islands.d.ts missing %q:\n%s", want, got)

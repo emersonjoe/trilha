@@ -20,6 +20,7 @@ func cmdGenerate(args []string) error {
 	bind := fs.String("bind", "", t("flag gen-bind"))
 	form := fs.String("form", "", t("flag gen-form"))
 	layout := fs.String("layout", "", t("flag gen-layout"))
+	bare := fs.Bool("bare", false, t("flag gen-bare"))
 	langFlag := fs.String("lang", lang, t("flag lang"))
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -48,7 +49,7 @@ func cmdGenerate(args []string) error {
 	}
 	res, err := scaffold.Generate(p.Root, scaffold.GenOptions{
 		Kind: kind, Arg: arg, Force: *force, Dir: *dir,
-		Methods: list, Bind: *bind, Form: *form, Layout: *layout,
+		Methods: list, Bind: *bind, Form: *form, Layout: *layout, Bare: *bare,
 		Module: p.Module, Lang: *langFlag,
 	})
 	switch {

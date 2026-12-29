@@ -24,7 +24,10 @@ type Config struct {
 	Secret, PreviousSecret []byte // TRILHA_SECRET, TRILHA_SECRET_PREVIOUS (or their _FILE)
 	Timeouts     Timeouts     // http.Server limits (trilha.NoTimeout disables one)
 	StaticCacheControl string // Cache-Control of static files in prod ("public, max-age=3600")
+	ImportMap    map[string]string // bare imports of the islands: {"three": "/vendor/three.js"}
 	Compression  Compression  // gzip of text responses (zero value = on)
+	AssetBases   map[string]string // another origin per prefix, in production: {"/models": "https://cdn.example.com/game"}
+	StaticTypes  map[string]string // media types by extension: {".vrm": "model/gltf-binary"}
 	StaticHeaders func(name string, hdr http.Header) // headers per static file
 	LogRequest   func(c *Ctx, status int, dur time.Duration) bool // nil logs every request
 	OnSecurityEvent func(SecurityEvent)
@@ -54,7 +57,7 @@ value is read:
 
 | Fields | Read at | `Config` | `Setup` (via `a.Config()`) |
 |---|---|---|---|
-| `Security`, `Public`, `MaxBodyBytes`, `MaxFormMemory`, `CSRFForAPI`, `BasePath`, `OnSecurityEvent`, `StaticCacheControl`, `StaticHeaders`, `Compression`, `OnRequest` | every request | ✓ | ✓ |
+| `Security`, `Public`, `MaxBodyBytes`, `MaxFormMemory`, `CSRFForAPI`, `BasePath`, `OnSecurityEvent`, `StaticCacheControl`, `StaticTypes`, `StaticHeaders`, `ImportMap`, `Compression`, `OnRequest` | every request | ✓ | ✓ |
 | `Logger`, `Secret`/`PreviousSecret`, `RateLimit`, `TrustedProxies`, `CORS`, `Upstreams` | derived in `New` and **reapplied** when serving starts (`ListenAndServe`, `Handler`, `Export`) | ✓ | ✓ |
 | `Addr`, `Timeouts` | `ListenAndServe` | ✓ | ✓ |
 | `Env` | `New` (ephemeral key in dev) and per request | ✓ | partial |
@@ -213,12 +216,28 @@ cfg.StaticHeaders = func(name string, h http.Header) {
 }
 ```
 
+The media type comes from a table of the framework, the same on every machine, that knows the web's
+usual formats and those of 3D (`.glb`, `.gltf`, `.ktx2`, `.hdr`, `.exr`). `StaticTypes` adds to it
+or changes it.
+
+A file already compressed beside the original — `hero.glb.br` or `hero.glb.gz` next to `hero.glb` —
+is what goes out in production, to a client that accepts it and without `Range`:
+
+```bash
+gzip -9 -k public/models/hero.glb
+brotli -k public/models/hero.glb
+```
+
+Do it for what is above 4 MiB, which the app does not compress by itself. A `.gz` made from an older
+file is noticed and ignored, with a line in the log; a `.br` does not say what it holds, so make it in
+the same step that makes the original. Trilha brings no Brotli: the standard library has none.
+
 ### Compression
 
 Text responses go out gzipped to a client that sends `Accept-Encoding: gzip`: the SSR
 page, fragments, JSON, CSS, JavaScript and SVG. A versioned static file (the kit's CSS and
 JS, anything served through `c.Asset`) is compressed once per version and answered from
-memory; the rest is compressed on the way.
+memory, and so are `.glb` and `.bin`; the rest is compressed on the way.
 
 Never compressed: `text/event-stream` (the gzip buffer would hold the events back), a
 response that already carries `Content-Encoding`, images other than SVG, PDF, archives and
@@ -316,6 +335,7 @@ typo in the layout does not take the page down. `ui.Head` and the examples alrea
 | `Env() Env` | environment |
 | `Handler() http.Handler` | the root mux, for tests and for embedding in another server |
 | `ListenAndServe() error` | serves with graceful shutdown on SIGINT/SIGTERM; then runs the `OnShutdown` hooks |
+| `Service(name, func(ctx) error)`, `StartServices()` | work that lives while the process does; a dead one fails readiness ([Real time](/reference/realtime#appservice)) |
 | `OnShutdown(func(*App) error)` | registers what to close on exit (pool, queue, flush); `setup.go` may export `Shutdown`, which the generated file registers |
 | `Routes() map[string][]string` | registered patterns and their methods |
 | `OfflineRoutes() []string` | the patterns of the pages that declared `var Offline = true`, sorted: what a service worker is allowed to keep — see [Offline](/cookbook/pwa#offline-the-app-shell-and-an-outbox-of-forms) |
@@ -462,12 +482,19 @@ func TestHome(t *testing.T) {
 | `TestPage(t, r Route, target string, opts ...TestOption) *TestResponse` | one page, with its layouts; `Node` comes filled in |
 | `NewTestClient(t, a *App) *TestClient` | the client with a cookie jar |
 | `(*TestClient) Request`, `Get(path)`, `PostForm(path, values)`, `PostJSON(path, v)` | the requests; `PostForm` carries the CSRF token of the jar and `PostJSON` marshals the value and sends it as `application/json` |
-| `TestOption` | `WithApp`, `WithHeader`, `WithCookie`, `WithSigned`, `WithForm`, `WithJSON`, `WithBody`, `WithoutCSRF` |
+| `(*TestClient) SubmitForm(res, sel, values, opts...)` | submits the form of a page already received, as the browser would: the fields its HTML carries, `values` over them, its own `action` and `method`, no CSRF header |
+| `(*TestClient) WebSocket(target, opts...) (url, header)` | serves the app on a real port and returns what a WebSocket library's `Dial` takes |
+| `TestOption` | `WithApp`, `WithHeader`, `WithCookie`, `WithSigned`, `WithForm`, `WithJSON`, `WithBody`, `WithFormCSRF`, `WithoutCSRF` |
 | `TestResponse` | `Node`, `WantStatus`, `WantContains`, `WantHeader`, `JSON(&v)`, `Cookie(name)`; embeds `*httptest.ResponseRecorder` |
 
 Every request carries the CSRF cookie and, on a method with a body, the matching
 `X-CSRF-Token` header: cookie and token come from the same client, which is exactly what
 double submit asks a browser for. `WithoutCSRF()` is how a test proves the refusal.
+
+That header is also what a plain `<form>` never sends, so `PostForm` passes on a page whose form
+lacks `trilha.CSRFInput(c)` and the browser gets 403. `SubmitForm` reads the form from the
+response and sends only what it carries; `WithFormCSRF()` does the same for a body you write:
+the cookie goes, the header does not.
 
 No `Want` assertion returns an `error` — in a test, the value of an error is stopping with the
 right message, so a failure prints the target, the status and the body. Anything the ready-made

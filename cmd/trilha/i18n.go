@@ -46,7 +46,7 @@ Usage:
   trilha new <dir> [--module path] [--lang en|pt] [--agents]   create a new project
   trilha gen [--check]                              generate trilha_gen.go from app/ (--check: fail if stale)
   trilha generate page|route|test <url> | component <Name>   write a skeleton in the right place
-    [--methods GET,POST] [--bind Type] [--form Type] [--layout file] [--lang en|pt]
+    [--methods GET,POST] [--bind Type] [--form Type] [--layout file] [--bare] [--lang en|pt]
   trilha dev [--addr 127.0.0.1:3000]                dev server with live reload
   trilha build [-o bin/<name>]                      generate + compile a single binary
   trilha check [--json] [--fix]                     the single gate: gen, gofmt, vet, test, audit, openapi
@@ -72,7 +72,9 @@ Usage:
   trilha migrate next <next-dir> [--out app]        skeleton of app/ and MIGRATION.md from a Next.js project
   trilha client <openapi.json|URL> [--check]       generate the Go client of an API that already exists
   trilha vendor [<pkg@version>] [--check] [--from URL]  pin a JavaScript module in public/vendor
-  trilha islands build [--check]                    compile islands/*.ts into public/ with the project's tsc
+  trilha assets push <dir|s3://bucket/prefix> [--check]  send the .external folders of public/ to where a CDN reads
+  trilha wasm build|test  compile wasm/<name>/ for the browser, or run its tests on both sides
+  trilha islands build [--check]                    compile islands/ into public/: tsc, or the build script of islands/package.json
   trilha version
   trilha <name> …                                   runs trilha-<name> from the PATH: trilha-spec (the protocol), trilha-runner
 
@@ -83,7 +85,7 @@ Uso:
   trilha new <dir> [--module caminho] [--lang en|pt] [--agents]  cria um projeto novo
   trilha gen [--check]                                gera trilha_gen.go a partir de app/ (--check: falha se desatualizado)
   trilha generate page|route|test <url> | component <Nome>  grava um esqueleto no lugar certo
-    [--methods GET,POST] [--bind Tipo] [--form Tipo] [--layout arquivo] [--lang en|pt]
+    [--methods GET,POST] [--bind Tipo] [--form Tipo] [--layout arquivo] [--bare] [--lang en|pt]
   trilha dev [--addr 127.0.0.1:3000]                  dev server com recarga automática
   trilha build [-o bin/<nome>]                        gera + compila um binário único
   trilha check [--json] [--fix]                       o portão único: gen, gofmt, vet, test, audit, openapi
@@ -109,7 +111,9 @@ Uso:
   trilha migrate next <dir-do-next> [--out app]       esqueleto do app/ e MIGRATION.md a partir de um projeto Next.js
   trilha client <openapi.json|URL> [--check]          gera o cliente Go de uma API que já existe
   trilha vendor [<pkg@versão>] [--check] [--from URL]  fixa um módulo JavaScript em public/vendor
-  trilha islands build [--check]                    compila islands/*.ts para public/ com o tsc do projeto
+  trilha assets push <pasta|s3://bucket/prefixo> [--check]  manda as pastas .external de public/ para onde uma CDN lê
+  trilha wasm build|test  compila wasm/<nome>/ para o navegador, ou roda os testes dele dos dois lados
+  trilha islands build [--check]                    compila islands/ para public/: tsc, ou o script build do islands/package.json
   trilha version
   trilha <nome> …                                   roda trilha-<nome> do PATH: trilha-spec (o protocolo), trilha-runner
 
@@ -133,6 +137,7 @@ Idioma: TRILHA_LANG=en|pt (senão LC_ALL, LC_MESSAGES, LANG).
 	"check failed":      {"check failed", "check falhou"},
 	"gen missing":       {"trilha_gen.go is missing", "trilha_gen.go não existe"},
 	"fix islands build": {"run trilha islands build and commit public/ with the sources", "rode trilha islands build e commite public/ junto das fontes"},
+	"fix bundle budget": {"load part of it with import(), or raise trilha.maxGzipKB in islands/package.json", "carregue parte com import(), ou suba o trilha.maxGzipKB em islands/package.json"},
 	"fix gen":           {"run trilha gen (or trilha check --fix)", "rode trilha gen (ou trilha check --fix)"},
 	"gofmt unformatted": {"not gofmt'd", "fora do gofmt"},
 	"fix gofmt":         {"run gofmt -w (or trilha check --fix)", "rode gofmt -w (ou trilha check --fix)"},
@@ -141,38 +146,63 @@ Idioma: TRILHA_LANG=en|pt (senão LC_ALL, LC_MESSAGES, LANG).
 	"fix openapi":       {"run trilha openapi", "rode trilha openapi"},
 
 	// i18n
-	"i18n usage":        {"usage: trilha i18n extract [--write] | trilha i18n missing <locale>", "uso: trilha i18n extract [--write] | trilha i18n missing <locale>"},
-	"i18n extracted":    {"✓ %d keys used, %d added to %s\n", "✓ %d chaves usadas, %d acrescentadas em %s\n"},
-	"i18n missing":      {"%d key(s) missing from %s", "%d chave(s) faltando em %s"},
-	"i18n complete":     {"✓ %s has every one of the %d keys the code uses\n", "✓ %s tem todas as %d chaves que o código usa\n"},
-	"i18n keys missing": {"%d key(s) used in the code and not defined here: %s", "%d chave(s) usadas no código e não definidas aqui: %s"},
-	"warning prefix":    {"warning: ", "aviso: "},
-	"fix i18n":          {"run trilha i18n extract --write and write the messages", "rode trilha i18n extract --write e escreva as mensagens"},
-	"fix i18n locale":   {"run trilha i18n missing %s for the whole list; until it is translated the fallback answers", "rode trilha i18n missing %s para a lista inteira; até traduzir, o fallback responde"},
-	"unknown command":   {"unknown command: %s\n\n%s", "comando desconhecido: %s\n\n%s"},
-	"error:":            {"error:", "erro:"},
-	"no app dir":        {"app/ directory not found: run at the project root (or use `trilha new`)", "pasta app/ não encontrada: rode na raiz do projeto (ou use `trilha new`)"},
-	"no go.mod":         {"go.mod not found above %s", "go.mod não encontrado acima de %s"},
-	"no module line":    {"%s: `module` line not found", "%s: linha `module` não encontrada"},
-	"gen done":          {"✓ %s (%d routes)\n", "✓ %s (%d rotas)\n"},
-	"islands done":      {"✓ %s (%d islands)\n", "✓ %s (%d ilhas)\n"},
-	"flag vendor check": {"re-hash what is in public/vendor against vendor.lock", "confere o hash do que está em public/vendor com o vendor.lock"},
-	"flag vendor from":  {"base URL to download from (default https://esm.sh)", "URL base de onde baixar (padrão https://esm.sh)"},
-	"vendor done":       {"✓ %s@%s → %s (%d bytes)\n", "✓ %s@%s → %s (%d bytes)\n"},
-	"vendor hint":       {"import it from the island: import x from \"/vendor/<name>.js\"", "importe da ilha: import x from \"/vendor/<nome>.js\""},
-	"vendor ok":         {"✓ %d vendored modules match vendor.lock\n", "✓ %d módulos fixados batem com o vendor.lock\n"},
-	"vendor scheme":     {"vendor downloads over http or https, not %q", "vendor baixa por http ou https, não %q"},
-	"vendor http":       {"HTTP %d from %s", "HTTP %d de %s"},
-	"vendor too big":    {"the module is over %d bytes", "o módulo passa de %d bytes"},
-	"vendor missing":    {"%s is in vendor.lock (%s) but not on disk", "%s está no vendor.lock (%s) mas não em disco"},
-	"vendor changed":    {"%s changed since it was pinned (%s@%s)", "%s mudou desde que foi fixado (%s@%s)"},
-	"vendor unpinned":   {"%s is not in vendor.lock", "%s não está no vendor.lock"},
-	"vendor lock line":  {"%s:%d: expected: name version sha256 file url", "%s:%d: esperado: nome versão sha256 arquivo url"},
-	"MODULE":            {"MODULE", "MÓDULO"},
-	"VERSION":           {"VERSION", "VERSÃO"},
-	"FILE":              {"FILE", "ARQUIVO"},
-	"unknown flag":      {"unknown flag %q; usage: %s", "bandeira desconhecida %q; uso: %s"},
-	"bad package name":  {"%q is not a valid package name", "%q não é um nome de pacote válido"},
+	"i18n usage":           {"usage: trilha i18n extract [--write] | trilha i18n missing <locale>", "uso: trilha i18n extract [--write] | trilha i18n missing <locale>"},
+	"i18n extracted":       {"✓ %d keys used, %d added to %s\n", "✓ %d chaves usadas, %d acrescentadas em %s\n"},
+	"i18n missing":         {"%d key(s) missing from %s", "%d chave(s) faltando em %s"},
+	"i18n complete":        {"✓ %s has every one of the %d keys the code uses\n", "✓ %s tem todas as %d chaves que o código usa\n"},
+	"i18n keys missing":    {"%d key(s) used in the code and not defined here: %s", "%d chave(s) usadas no código e não definidas aqui: %s"},
+	"warning prefix":       {"warning: ", "aviso: "},
+	"fix i18n":             {"run trilha i18n extract --write and write the messages", "rode trilha i18n extract --write e escreva as mensagens"},
+	"fix i18n locale":      {"run trilha i18n missing %s for the whole list; until it is translated the fallback answers", "rode trilha i18n missing %s para a lista inteira; até traduzir, o fallback responde"},
+	"unknown command":      {"unknown command: %s\n\n%s", "comando desconhecido: %s\n\n%s"},
+	"error:":               {"error:", "erro:"},
+	"no app dir":           {"app/ directory not found: run at the project root (or use `trilha new`)", "pasta app/ não encontrada: rode na raiz do projeto (ou use `trilha new`)"},
+	"no go.mod":            {"go.mod not found above %s", "go.mod não encontrado acima de %s"},
+	"no module line":       {"%s: `module` line not found", "%s: linha `module` não encontrada"},
+	"gen done":             {"✓ %s (%d routes)\n", "✓ %s (%d rotas)\n"},
+	"islands done":         {"✓ %s (%d islands)\n", "✓ %s (%d ilhas)\n"},
+	"wasm usage":           {"usage: trilha wasm build | trilha wasm test", "uso: trilha wasm build | trilha wasm test"},
+	"wasm none":            {"no Go package in wasm/<name>/", "nenhum pacote Go em wasm/<nome>/"},
+	"wasm no funcs":        {"%s exports no function a page can call\n%s", "%s não exporta nenhuma função que uma página possa chamar\n%s"},
+	"wasm build failed":    {"wasm/%s does not compile for the browser:\n%s", "wasm/%s não compila para o navegador:\n%s"},
+	"wasm no glue":         {"wasm_exec.js is not in %s: a toolchain downloaded by Go 1.22 or 1.23 comes without it; install that version, or use 1.24 or newer", "o wasm_exec.js não está em %s: a toolchain que o Go 1.22 ou 1.23 baixa vem sem ele; instale essa versão, ou use a 1.24 ou mais nova"},
+	"wasm no node":         {"node not found: the tests run compiled to WebAssembly under it", "node não encontrado: é nele que os testes compilados para WebAssembly rodam"},
+	"wasm test failed":     {"the two sides do not agree, or a test fails in both", "os dois lados não concordam, ou um teste falha nos dois"},
+	"wasm done":            {"✓ %s (%d KB, %d KB compressed)\n", "✓ %s (%d KB, %d KB comprimidos)\n"},
+	"wasm over budget":     {"%s: %d KB compressed, over the %d KB of its //trilha:wasm line", "%s: %d KB comprimidos, acima dos %d KB da linha //trilha:wasm"},
+	"fix wasm budget":      {"take out what pulls packages in (fmt, encoding/json, a struct in a signature), or raise maxGzipKB", "tire o que puxa pacotes (fmt, encoding/json, um struct numa assinatura), ou suba o maxGzipKB"},
+	"assets usage":         {"usage: trilha assets push <dir|s3://bucket/prefix[?region=…&endpoint=…]> [--check]", "uso: trilha assets push <pasta|s3://bucket/prefixo[?region=…&endpoint=…]> [--check]"},
+	"flag assets check":    {"compare the destination with the files here and send nothing", "compara o destino com os arquivos daqui e não manda nada"},
+	"assets root external": {"public/.external would leave the whole site out of the binary: mark a folder inside public/", "public/.external deixaria o site inteiro fora do binário: marque uma pasta dentro de public/"},
+	"assets bad dest":      {"%q is not a folder nor s3://bucket/prefix", "%q não é uma pasta nem s3://bucket/prefixo"},
+	"assets no keys":       {"s3:// needs AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY in the environment", "s3:// precisa de AWS_ACCESS_KEY_ID e AWS_SECRET_ACCESS_KEY no ambiente"},
+	"assets none":          {"no folder of public/ has an .external file: there is nothing to send", "nenhuma pasta de public/ tem um arquivo .external: não há o que mandar"},
+	"assets missing":       {"%s is not there", "%s não está lá"},
+	"assets old":           {"%s is there in another version", "%s está lá em outra versão"},
+	"assets check failed":  {"the destination lacks %d file(s): run trilha assets push before publishing the app", "faltam %d arquivo(s) no destino: rode trilha assets push antes de publicar a app"},
+	"assets check ok":      {"✓ %d files are there, current\n", "✓ %d arquivos estão lá, atuais\n"},
+	"assets pushed":        {"✓ %d sent, %d already there\n", "✓ %d enviados, %d já estavam lá\n"},
+	"assets budget":        {"public/ puts %d MB in the binary", "public/ põe %d MB no binário"},
+	"assets budget hint":   {"leave a folder out with an empty .external file and serve it from a CDN or a mount; the biggest:", "deixe uma pasta de fora com um arquivo .external vazio e sirva de uma CDN ou de um mount; os maiores:"},
+	"assets plain":         {"files over 4 MB go out uncompressed", "arquivos acima de 4 MB saem sem compressão"},
+	"assets plain hint":    {"leave a compressed copy beside each one: gzip -9 -k FILE, or brotli -k FILE", "deixe uma cópia comprimida ao lado de cada um: gzip -9 -k ARQUIVO, ou brotli -k ARQUIVO"},
+	"flag vendor check":    {"re-hash what is in public/vendor against vendor.lock", "confere o hash do que está em public/vendor com o vendor.lock"},
+	"flag vendor from":     {"base URL to download from (default https://esm.sh)", "URL base de onde baixar (padrão https://esm.sh)"},
+	"vendor done":          {"✓ %s@%s → %s (%d bytes)\n", "✓ %s@%s → %s (%d bytes)\n"},
+	"vendor hint":          {"import it from the island: import x from \"/vendor/<name>.js\"", "importe da ilha: import x from \"/vendor/<nome>.js\""},
+	"vendor ok":            {"✓ %d vendored modules match vendor.lock\n", "✓ %d módulos fixados batem com o vendor.lock\n"},
+	"vendor scheme":        {"vendor downloads over http or https, not %q", "vendor baixa por http ou https, não %q"},
+	"vendor http":          {"HTTP %d from %s", "HTTP %d de %s"},
+	"vendor too big":       {"the module is over %d bytes", "o módulo passa de %d bytes"},
+	"vendor missing":       {"%s is in vendor.lock (%s) but not on disk", "%s está no vendor.lock (%s) mas não em disco"},
+	"vendor changed":       {"%s changed since it was pinned (%s@%s)", "%s mudou desde que foi fixado (%s@%s)"},
+	"vendor unpinned":      {"%s is not in vendor.lock", "%s não está no vendor.lock"},
+	"vendor lock line":     {"%s:%d: expected: name version sha256 file url", "%s:%d: esperado: nome versão sha256 arquivo url"},
+	"MODULE":               {"MODULE", "MÓDULO"},
+	"VERSION":              {"VERSION", "VERSÃO"},
+	"FILE":                 {"FILE", "ARQUIVO"},
+	"unknown flag":         {"unknown flag %q; usage: %s", "bandeira desconhecida %q; uso: %s"},
+	"bad package name":     {"%q is not a valid package name", "%q não é um nome de pacote válido"},
 	"embedded no binary": {
 		"this app is package %[1]s, not package main: there is no binary to run here.\nThe host binary runs it: mux.Handle(\"/\", %[1]s.NewApp().Handler())",
 		"este app é o pacote %[1]s, não package main: não há binário para rodar aqui.\nQuem roda é o binário hospedeiro: mux.Handle(\"/\", %[1]s.NewApp().Handler())",
@@ -201,6 +231,9 @@ Idioma: TRILHA_LANG=en|pt (senão LC_ALL, LC_MESSAGES, LANG).
 	"flag gen-methods":    {"one handler per method: GET,POST,PUT,PATCH,DELETE,OPTIONS", "um handler por método: GET,POST,PUT,PATCH,DELETE,OPTIONS"},
 	"flag gen-bind":       {"type the body binds to; written in the route's package when the project has none", "tipo em que o corpo é lido; nasce no pacote da rota quando o projeto não tem"},
 	"flag gen-form":       {"type the form binds to, with the round trip of errors and the redirect", "tipo em que o formulário é lido, com a ida e volta dos erros e o redirect"},
+	"flag gen-bare":       {"page: a whole screen, without the layouts", "página: uma tela inteira, sem os layouts"},
+	"dev artifacts":       {"public/ serves development files", "public/ serve arquivos de desenvolvimento"},
+	"dev artifacts hint":  {"sources and source maps go out to whoever asks, and into the binary: turn them off in the production build, or accept it knowing they are public", "fontes e source maps saem para quem pedir, e vão no binário: desligue-os no build de produção, ou aceite sabendo que são públicos"},
 	"flag gen-layout":     {"layout.go to write when the folder above the page has none", "layout.go a gravar quando a pasta acima da página não tem um"},
 	"flag with":           {"recipes to apply at creation, comma-separated (`trilha add` lists them); --with \"\" for none", "receitas a aplicar na criação, separadas por vírgula (o `trilha add` lista); --with \"\" para nenhuma"},
 	"with needs":          {"template %q needs recipe %q; adding it automatically\n", "o template %q precisa da receita %q; acrescentando automaticamente\n"},
@@ -225,7 +258,7 @@ Idioma: TRILHA_LANG=en|pt (senão LC_ALL, LC_MESSAGES, LANG).
 	"flag crud schema":    {"render the forms compactly with trilha.Schema and ui.SchemaForm", "desenha os formulários de forma compacta com trilha.Schema e ui.SchemaForm"},
 	"crud add store":      {"run `trilha add store` first: it owns the dialect, the migrations and the query kit this would be written against", "rode `trilha add store` antes: é dela o dialeto, as migrações e o kit de consulta contra os quais isto seria escrito"},
 	"crud exists":         {"a CRUD is what you generate after editing one, so there is no --force: move or delete the file and run again", "um CRUD é o que se gera depois de já ter editado, então não há --force: mova ou apague o arquivo e rode de novo"},
-	"generate usage":      {"usage: trilha generate page|route|test <url> | component <Name> | crud <Type> [--at dir] [--store sqlite|postgres] [--tenant] [--policy module] [--schema] [--methods GET,POST] [--bind Type] [--form Type] [--layout file] [--force] [--dir path] [--lang en|pt]", "uso: trilha generate page|route|test <url> | component <Nome> | crud <Tipo> [--at dir] [--store sqlite|postgres] [--tenant] [--policy módulo] [--schema] [--methods GET,POST] [--bind Tipo] [--form Tipo] [--layout arquivo] [--force] [--dir caminho] [--lang en|pt]"},
+	"generate usage":      {"usage: trilha generate page|route|test <url> | component <Name> | crud <Type> [--at dir] [--store sqlite|postgres] [--tenant] [--policy module] [--schema] [--methods GET,POST] [--bind Type] [--form Type] [--layout file] [--bare] [--force] [--dir path] [--lang en|pt]", "uso: trilha generate page|route|test <url> | component <Nome> | crud <Tipo> [--at dir] [--store sqlite|postgres] [--tenant] [--policy módulo] [--schema] [--methods GET,POST] [--bind Tipo] [--form Tipo] [--layout arquivo] [--bare] [--force] [--dir caminho] [--lang en|pt]"},
 	"gen use force":       {"use --force to overwrite it", "use --force para sobrescrever"},
 	"gen conflict":        {"a folder answers either a page or a route, never both", "uma pasta responde ou uma página ou uma rota, nunca as duas"},
 	"generated route":     {"\n✓ %s answers now; trilha_gen.go is up to date\n", "\n✓ %s já responde; trilha_gen.go está atualizado\n"},
@@ -371,6 +404,21 @@ Idioma: TRILHA_LANG=en|pt (senão LC_ALL, LC_MESSAGES, LANG).
 	"islands build missing":       {"%s: islands build would write it and it is missing", "%s: o islands build gravaria e ele não existe"},
 	"islands build differs":       {"%s: differs from what islands/ compiles to", "%s: difere do que islands/ compila"},
 	"islands build orphan":        {"%s: generated by islands build, but its source is gone", "%s: gerado pelo islands build, mas a fonte sumiu"},
+	"bundle no manager":           {"%s not found: islands/package.json has a build script and needs it", "%s não encontrado: o islands/package.json tem um script build e precisa dele"},
+	"bundle no modules":           {"islands/node_modules is missing: run %s install inside islands/", "falta islands/node_modules: rode %s install dentro de islands/"},
+	"bundle failed":               {"the build script of islands/package.json failed: %v\n%s", "o script build do islands/package.json falhou: %v\n%s"},
+	"bundle empty":                {"the build script wrote no module: it has to write to the folder in %s\n%s", "o script build não gravou módulo nenhum: ele tem de gravar na pasta da variável %s\n%s"},
+	"bundle not ours":             {"%s has files and there is no %s: the build replaces that folder whole, so move them away first", "%s tem arquivos e não existe %s: o build troca essa pasta inteira, então tire-os de lá antes"},
+	"bundle done":                 {"✓ %d files in %s\n", "✓ %d arquivos em %s\n"},
+	"bundle never built":          {"%s is missing: the islands were never built", "falta %s: as ilhas nunca foram construídas"},
+	"bundle sources changed":      {"islands/ changed since the bundle was built, or something trilha.sources names did", "islands/ mudou desde que o pacote foi construído, ou algo que o trilha.sources cita"},
+	"bundle leaves islands":       {"the build script of islands/package.json leaves islands/, and nothing would notice a change out there: name what it reads in \"trilha\": {\"sources\": [\"../client/src\"]}", "o script build do islands/package.json sai de islands/, e nada notaria uma mudança lá fora: cite o que ele lê em \"trilha\": {\"sources\": [\"../client/src\"]}"},
+	"bundle source missing":       {"trilha.sources of islands/package.json: %s does not exist (paths start at islands/)", "trilha.sources do islands/package.json: %s não existe (os caminhos partem de islands/)"},
+	"bundle source holds output":  {"trilha.sources of islands/package.json: %s holds the %s the build writes, so it would always be old: name the folders of the source", "trilha.sources do islands/package.json: %s contém o %s que o build grava, e estaria sempre velho: cite as pastas do código"},
+	"bundle stranger":             {"%s: not written by the last islands build", "%s: não foi gravado pelo último islands build"},
+	"bundle edited":               {"%s: changed after islands build wrote it", "%s: mudou depois que o islands build gravou"},
+	"bundle over budget":          {"%s: %d KB compressed, over the %d KB of islands/package.json", "%s: %d KB comprimidos, acima dos %d KB do islands/package.json"},
+	"bundle watch ended":          {"the watch script of islands/package.json ended (%v): saving an island changes nothing until trilha dev starts again", "o script watch do islands/package.json terminou (%v): salvar uma ilha não muda nada até o trilha dev começar de novo"},
 	"vendor usage":                {"usage: trilha vendor <pkg@version> [--from URL]", "uso: trilha vendor <pacote@versão> [--from URL]"},
 	"vendor failed":               {"vendor.lock does not match public/vendor", "vendor.lock não bate com public/vendor"},
 	"vendor empty":                {"nothing vendored yet", "nada fixado ainda"},

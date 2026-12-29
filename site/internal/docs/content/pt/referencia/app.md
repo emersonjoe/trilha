@@ -24,7 +24,10 @@ type Config struct {
 	Secret, PreviousSecret []byte // TRILHA_SECRET, TRILHA_SECRET_PREVIOUS (ou os _FILE)
 	Timeouts     Timeouts     // limites do http.Server (trilha.NoTimeout desliga um)
 	StaticCacheControl string // Cache-Control dos estáticos em prod ("public, max-age=3600")
+	ImportMap    map[string]string // imports nus das ilhas: {"three": "/vendor/three.js"}
 	Compression  Compression  // gzip das respostas de texto (valor zero = ligado)
+	AssetBases   map[string]string // outra origem por prefixo, em produção: {"/models": "https://cdn.example.com/game"}
+	StaticTypes  map[string]string // tipos por extensão: {".vrm": "model/gltf-binary"}
 	StaticHeaders func(name string, hdr http.Header) // cabeçalhos por arquivo estático
 	LogRequest   func(c *Ctx, status int, dur time.Duration) bool // nil loga todas
 	OnSecurityEvent func(SecurityEvent)
@@ -54,7 +57,7 @@ só *quando* o valor é lido:
 
 | Campos | Lidos em | `Config` | `Setup` (via `a.Config()`) |
 |---|---|---|---|
-| `Security`, `Public`, `MaxBodyBytes`, `MaxFormMemory`, `CSRFForAPI`, `BasePath`, `OnSecurityEvent`, `StaticCacheControl`, `StaticHeaders`, `Compression`, `OnRequest` | a cada requisição | ✓ | ✓ |
+| `Security`, `Public`, `MaxBodyBytes`, `MaxFormMemory`, `CSRFForAPI`, `BasePath`, `OnSecurityEvent`, `StaticCacheControl`, `StaticTypes`, `StaticHeaders`, `ImportMap`, `Compression`, `OnRequest` | a cada requisição | ✓ | ✓ |
 | `Logger`, `Secret`/`PreviousSecret`, `RateLimit`, `TrustedProxies`, `CORS`, `Upstreams` | derivados em `New` e **reaplicados** ao começar a servir (`ListenAndServe`, `Handler`, `Export`) | ✓ | ✓ |
 | `Addr`, `Timeouts` | `ListenAndServe` | ✓ | ✓ |
 | `Env` | `New` (chave efêmera em dev) e por requisição | ✓ | parcial |
@@ -211,12 +214,27 @@ cfg.StaticHeaders = func(name string, h http.Header) {
 }
 ```
 
+O tipo de mídia sai de uma tabela do framework, igual em toda máquina, que conhece os formatos comuns
+da web e os de 3D (`.glb`, `.gltf`, `.ktx2`, `.hdr`, `.exr`). O `StaticTypes` acrescenta ou troca.
+
+Um arquivo já comprimido ao lado do original — `hero.glb.br` ou `hero.glb.gz` junto do `hero.glb` — é
+o que sai em produção, para o cliente que aceita e sem `Range`:
+
+```bash
+gzip -9 -k public/models/hero.glb
+brotli -k public/models/hero.glb
+```
+
+Faça isso com o que passa de 4 MiB, que a app não comprime sozinha. O `.gz` feito de um arquivo antigo
+é percebido e ignorado, com uma linha no log; o `.br` não diz o que guarda, então faça-o no mesmo
+passo que faz o original. A Trilha não traz Brotli: a biblioteca padrão não tem.
+
 ### Compressão
 
 Respostas de texto saem em gzip para o cliente que manda `Accept-Encoding: gzip`: a página
 do SSR, os fragmentos, JSON, CSS, JavaScript e SVG. Um estático versionado (o CSS e o JS do
 kit, tudo o que passa por `c.Asset`) é comprimido uma vez por versão e servido da memória;
-o resto é comprimido no caminho.
+`.glb` e `.bin` também; o resto é comprimido no caminho.
 
 Nunca comprimido: `text/event-stream` (o buffer do gzip seguraria os eventos), resposta que
 já traz `Content-Encoding`, imagens que não sejam SVG, PDF, arquivos compactados e mídia,
@@ -311,6 +329,7 @@ digitação no layout não derruba a página. `ui.Head` e os exemplos já usam `
 | `Env() Env` | ambiente |
 | `Handler() http.Handler` | o mux raiz, para testes e para embutir em outro servidor |
 | `ListenAndServe() error` | serve com desligamento gracioso em SIGINT/SIGTERM; depois roda os ganchos de `OnShutdown` |
+| `Service(nome, func(ctx) error)`, `StartServices()` | trabalho que vive enquanto o processo vive; um morto derruba a prontidão ([Tempo real](/pt/referencia/tempo-real#appservice)) |
 | `OnShutdown(func(*App) error)` | registra o que fechar ao encerrar (pool, fila, flush); `setup.go` pode exportar `Shutdown`, que o arquivo gerado registra |
 | `Routes() map[string][]string` | padrões registrados e seus métodos |
 | `OfflineRoutes() []string` | os padrões das páginas que declararam `var Offline = true`, em ordem: o que um service worker pode guardar — veja [Offline](/pt/receitas/pwa#offline-a-casca-do-app-e-um-outbox-de-formularios) |
@@ -459,12 +478,19 @@ func TestHome(t *testing.T) {
 | `TestPage(t, r Route, target string, opts ...TestOption) *TestResponse` | uma página, com seus layouts; o `Node` vem preenchido |
 | `NewTestClient(t, a *App) *TestClient` | o cliente com pote de cookies |
 | `(*TestClient) Request`, `Get(caminho)`, `PostForm(caminho, values)`, `PostJSON(caminho, v)` | os pedidos; o `PostForm` leva o token CSRF do pote e o `PostJSON` serializa o valor e manda como `application/json` |
-| `TestOption` | `WithApp`, `WithHeader`, `WithCookie`, `WithSigned`, `WithForm`, `WithJSON`, `WithBody`, `WithoutCSRF` |
+| `(*TestClient) SubmitForm(res, sel, values, opts...)` | envia o formulário de uma página já recebida, como o navegador: os campos que o HTML carrega, `values` por cima, o `action` e o `method` dele, sem cabeçalho de CSRF |
+| `(*TestClient) WebSocket(target, opts...) (url, header)` | serve o app numa porta de verdade e devolve o que o `Dial` de uma biblioteca de WebSocket recebe |
+| `TestOption` | `WithApp`, `WithHeader`, `WithCookie`, `WithSigned`, `WithForm`, `WithJSON`, `WithBody`, `WithFormCSRF`, `WithoutCSRF` |
 | `TestResponse` | `Node`, `WantStatus`, `WantContains`, `WantHeader`, `JSON(&v)`, `Cookie(nome)`; embute o `*httptest.ResponseRecorder` |
 
 Todo pedido leva o cookie do CSRF e, num método com corpo, o cabeçalho `X-CSRF-Token`
 correspondente: cookie e token vêm do mesmo cliente, que é exatamente o que o duplo envio
 pede de um navegador. O `WithoutCSRF()` é como um teste prova a recusa.
+
+Esse cabeçalho é também o que um `<form>` comum nunca manda, então o `PostForm` passa numa página
+cujo formulário não tem `trilha.CSRFInput(c)` e o navegador recebe 403. O `SubmitForm` lê o
+formulário da resposta e manda só o que ele carrega; o `WithFormCSRF()` faz o mesmo para um corpo
+que você escreve: o cookie vai, o cabeçalho não.
 
 Nenhuma asserção `Want` devolve `error` — em teste, o valor de um erro é parar com a mensagem
 certa, então a falha imprime o alvo, o status e o corpo. O que as asserções prontas não cobrem é

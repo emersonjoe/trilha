@@ -3,7 +3,257 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); semantic
 versioning. This file is written in English only.
 
-## 0.170.0 — unreleased
+## 0.181.0 — 2026-12-29
+
+### Added
+
+- **`trilha.sources`** in `islands/package.json` names the files and folders outside `islands/` that the
+  bundle comes from, so a change there makes it old (#338).
+
+### Fixed
+
+- A build script that leaves `islands/` without naming its sources is an error: `trilha check` passed and
+  `trilha build` shipped the old bundle, in silence.
+- `trilha islands build` asks for `islands/node_modules` only when `package.json` declares a dependency:
+  with none, `npm install` does not make the folder.
+- The reference of `c.Preload` says what Safari does with a `"fetch"` preload: it is not handed to the code
+  that asks, so a large file still on its way is downloaded twice (#345).
+
+## 0.180.0 — 2026-12-29
+
+What the first game on `room` asked for (#340).
+
+### Added
+
+- **`room.Options.OnePerWho`**: joining again ends the older connection with `ErrReplaced` and takes its
+  place, in a full room too.
+- **`Member.Dropped()`** counts the messages a member lost, so a room that sends differences knows when to
+  send the whole state.
+- **`Room.LoopWith`** takes the knobs of `Loop`, `Skipped` among them, and keeps the metrics of the hub.
+
+## 0.179.1 — 2026-12-29
+
+### Fixed
+
+- `c.Assets`, `c.IslandAssets` and the types of `island.asset` no longer list the `.gz` and `.br` copies
+  that stand for another file, `.d.ts` files, nor the manifest of the files left out of the binary.
+
+## 0.179.0 — 2026-12-29
+
+One Go package on the server and in the browser (spec 205, #342).
+
+### Added
+
+- **A Go package in `wasm/<name>/` is compiled for the browser** by `trilha build` and `trilha dev`: a
+  `.wasm`, a module that loads it and turns its exported functions into JavaScript ones, and their
+  types. The server imports the same package. Standard library only, and the `wasm_exec.js` of the Go
+  in use comes along.
+- Numeric slices cross as typed arrays with one copy; structs cross as JSON; an error or a panic becomes
+  an exception.
+- **`trilha wasm test`** runs the tests of `wasm/` twice, here and compiled to WebAssembly under node, so
+  a value that differs on one side fails.
+- `trilha check` compiles these packages and holds the size of `//trilha:wasm maxGzipKB=N`.
+- Cookbook: Go in the browser, with when not to use it; `examples/ilha-go`.
+
+## 0.178.0 — 2026-12-29
+
+Heavy files out of the binary, with the same addresses (spec 204, #346).
+
+### Added
+
+- **A folder of `public/` with an empty `.external` file stays out of the binary.** `trilha build`
+  writes `public/assets.manifest.json` in its place, and `c.Asset`, `c.Assets` and `island.asset` go on
+  giving versioned addresses.
+- **`Config.AssetBases`** gives such a prefix, or any other, the address of a CDN in production. The
+  default policy lets data in from there; scripts, styles and WebAssembly always come from the app.
+- **`trilha assets push <dir|s3://bucket/prefix>`** sends what changed, with the media type and an
+  immutable cache; `--check` fails when the destination lacks something.
+- `trilha audit` warns when `public/` puts more than 50 MB in the binary, and about files over 4 MB
+  that go out uncompressed.
+- `blob.S3.CacheControl`.
+
+## 0.177.0 — 2026-12-29
+
+A page says what its document has, and development files stay home (spec 203, #347, #348).
+
+### Added
+
+- **`c.Head`, `c.Stylesheet`, `c.Meta`, `c.Canonical`, `c.BodyClass`, `c.BodyAttr`**: a page, or a
+  layout inside the root, adds to the `<head>` and the `<body>` the root layout writes. The root
+  layout changes nothing, whatever it is written in.
+- **`c.Bare()`** sends a page without any layout, in a minimal document of its own: a game, an editor,
+  a login. `trilha generate page /play --bare` writes the skeleton.
+- `trilha gen` types a defined string that has constants as the list of its values
+  (`"low" | "high"`), in this module and in the packages it imports.
+- `trilha audit` warns about `.map`, `.ts`, `.tsx` and `.jsx` files in `public/`.
+
+### Changed
+
+- **Production does not serve `.d.ts` files.** `/islands.d.ts` told anyone the props of every island.
+  `trilha build` also leaves them out of the binary.
+- A props field typed with such constants no longer accepts any string in TypeScript.
+
+## 0.176.0 — 2026-12-29
+
+What an island loads besides its code: versioned, typed, compressed and on time (spec 202, #343,
+#344, #345).
+
+### Added
+
+- **`c.IslandAssets("/models/**")` and `island.asset(path)`** give an island the versioned address of
+  the files it fetches, and `island.assetURL` those of a file that refers to others (a `.gltf`, its
+  `.bin` and textures). `c.Assets(patterns...)` gives the map to Go code. `trilha gen` types
+  `island.asset` with the files that exist.
+- **`c.Preload(file, as)`** writes a preload in `<head>` and in the `Link` header, and
+  **`c.EarlyHints()`** sends it in a 103 over HTTP/2.
+- **`trilha.IslandLazy`**: an island below the fold is downloaded and mounted when it comes near.
+- **A file compressed beside the original** (`hero.glb.br`, `hero.glb.gz`) is served in its place. A
+  `.gz` that does not match the original is ignored.
+- `Config.StaticTypes` adds media types by extension.
+- `trilha dev` logs a script that fetched a static file without its version.
+
+### Changed
+
+- **The page preloads the module of each island and its static imports.** Mark with `IslandLazy` the
+  one that can wait.
+- The media type of a static file comes from a table of the framework and not from the machine. It
+  now knows `.glb`, `.gltf`, `.ktx2`, `.hdr`, `.exr`, audio, video and fonts; those the machine used
+  to name otherwise may change.
+- `.gltf`, `.glb` and `.bin` files go out compressed, and a compressed static file has a
+  `Content-Length`.
+
+Run `trilha ui` to update `public/ui.island.js`, and `trilha gen` for `public/islands.d.ts`.
+
+## 0.175.0 — 2026-12-29
+
+`ai/mcp` validates `Origin` in every protocol revision (spec 201, #332).
+
+### Security
+
+- **A page of another site can no longer open an MCP session.** The revisions with `initialize`
+  (2025-03-26 to 2025-11-25) answered whatever `Origin` arrived; they now refuse a foreign one with
+  403, as 2026-07-28 already did and the specification requires.
+
+### Added
+
+- `Server.AllowedOrigins`: other origins whose pages may call the server. An origin named by
+  `Config.CORS` passes without being repeated there; a CORS `"*"` does not count.
+
+### Changed
+
+- A browser client on another origin that relied on CORS `"*"` now gets 403: name its origin. MCP
+  hosts send no `Origin` and see no difference.
+- The reference said the check stopped DNS rebinding. It does not; `Config.AllowedHosts` does.
+
+## 0.174.0 — 2026-12-29
+
+An island with an npm package inside, and still one binary (spec 200, #338).
+
+### Added
+
+- **`trilha islands build` runs your bundler.** With a `build` script in `islands/package.json`,
+  whatever it writes to the folder in `TRILHA_OUT` becomes `public/islands/`. esbuild, Vite or
+  another: Trilha brings none and chooses none. `trilha dev` follows it with the `watch` script.
+- **`islands/bundle.lock`** records the sources and every file of the bundle, so `trilha check` and
+  `islands build --check` tell an old or edited bundle without running JavaScript.
+- `"trilha": {"maxGzipKB": 200}` in `islands/package.json` is a size budget per island, checked by
+  `trilha check`.
+- **`Config.ImportMap`** resolves the bare imports of the islands (`import … from "three"`) to a
+  file of `trilha vendor`, with its version, or to another address.
+- Cookbook: an npm package inside an island; `examples/ilha-empacotada` runs it with three.js.
+
+### Changed
+
+- `trilha build`, `dev` and `islands build` run the `build` script of `islands/package.json` when
+  there is one. A project that already had that script for something else has to make it write to
+  `TRILHA_OUT`, or rename it. `public/islands/` is replaced whole; the first build refuses to touch
+  a folder that has files it did not write.
+
+### Fixed
+
+- The import map of a page with islands now sees imports as a minifier writes them:
+  `import"./x.js"` and an `import()` between backticks. They were served without the version.
+
+## 0.173.0 — 2026-12-29
+
+Real time: a guarded WebSocket, rooms, and services that live with the app (spec 199, #339, #340).
+
+### Added
+
+- **`Ctx.Socket` guards the opening of a WebSocket and registers it.** Another origin is refused
+  with 403 and an `origin` security event, `MaxPerKey` caps the connections of one person (429),
+  `Socket.Allow` limits its messages, and `Check` is asked while the connection is open whether it
+  may stay. The protocol is still a library of your app (`coder/websocket` or another): Trilha
+  reads and writes no frame, as decided in #24.
+- **Package `room`**: who is connected to the same thing. `Hub.Join`, `Broadcast`, `Presence`,
+  bounded queues in both directions with a declared policy for the slow member, a `Run` per room
+  that lives as long as it does, and `Loop`, a fixed-rate step that does not drift.
+- **`App.Service(name, run)`** is a goroutine that lives with the process: started when the app
+  starts serving, cancelled and waited for on the way out, and failing the readiness probe if it
+  dies. `App.StartServices` is for an app mounted through `Handler` and for tests.
+- `TestClient.WebSocket(path)` returns the address and headers a library's `Dial` takes.
+- Metrics: `trilha_sockets_open`, `trilha_rooms_open`, `trilha_room_members`,
+  `trilha_room_dropped_total`, `trilha_room_step_seconds`, `trilha_room_steps_skipped_total`.
+- `examples/tempo-real`: a small game with two players at 30 steps a second.
+
+### Changed
+
+- On the way out the app closes its sockets with 1001 and stops its services before the
+  `OnShutdown` hooks, with `Timeouts.Shutdown` for each part.
+- `Timeouts.Shutdown: NoTimeout` waits without a deadline. It used to not wait at all.
+
+## 0.172.0 — 2026-12-29
+
+A full-screen application page: canvas, workers and WebAssembly (spec 198, #341).
+
+### Added
+
+- **`c.AllowWasm()`, `c.AllowBlobWorkers()`, `c.AllowBlobImages()` relax the Content-Security-Policy
+  of one response**, over the default policy and over a `Security.CSP` of the app. A directive the
+  policy lacks is written from the browser's own fallback, so nothing allowed before is lost.
+- **`c.CrossOriginIsolate()`** sends COOP `same-origin` and COEP `require-corp` on one page, for
+  `SharedArrayBuffer`. `Security.COEP` and `Security.CORP` do it for the whole site; empty, the
+  default, sends neither.
+- **`Config.Workers`** gives a worker script of `public/` its own policy (`Isolated`, `Wasm`). A
+  worker inherits nothing from its page: without this an isolated page cannot start one, and a
+  worker cannot compile WebAssembly even where the page can.
+- `trilha dev` prints what an isolated page refused (`COEP refused …`), with the fix.
+- Cookbook: a full-screen application page; `examples/blog/app/tela` runs it.
+
+### Changed
+
+- `.wasm`, `.js` and `.mjs` files are served as `application/wasm` and `text/javascript` whatever
+  the machine's MIME table says.
+- A link of a `ui.Navigate` region to a page that relaxed its policy loads it for real, and
+  `ui.NavigateScript` renders nothing there: the policy belongs to the document, so a swap would
+  carry it to the next page. Run `trilha ui` to update `public/ui.nav.js`.
+
+## 0.171.0 — 2026-12-29
+
+A page's own form in a test, and two fixes in the kit's stylesheet (spec 197, #335, #336, #337).
+
+### Added
+
+- **`TestClient.SubmitForm(res, sel, values)` submits the form the page really has** (#337): the
+  fields its HTML carries, your values over them, its own `action`, `method` and `enctype`, and no
+  `X-CSRF-Token` header. `PostForm` sends the token by header, so a form without
+  `trilha.CSRFInput(c)` passed the test and answered 403 to every click. A value for a field the
+  form does not have stops the test. `WithFormCSRF()` is the same rule for a body you write.
+
+### Fixed
+
+- **The header is no longer pink over a warm, low-chroma background** (#335). `ui.css` mixed
+  colours with `transparent` in oklch, where a low-chroma colour loses its hue and is drawn at
+  hue 0. All 23 of those mixes are in srgb now, which with `transparent` is the same colour with
+  another alpha — hovers and tinted borders had the same defect, less visibly.
+- **`hidden` hides an element of any class** (#336). About thirty kit classes declare `display`
+  and beat the browser's own rule; two had a patch each. One rule covers them all, and classes of
+  the app too. `hidden="until-found"` is left to the browser. An app that relied on a kit class
+  showing an element marked `hidden` has to drop the attribute.
+- Assertions on a page read every HTML entity in an attribute, not only six of them.
+
+Run `trilha ui` to update `public/ui.css`.
+## 0.170.0 — 2026-12-29
 
 The documentation of the installed version in the binary, and an MCP endpoint on `trilha dev`
 (spec 195, roadmap item B4).

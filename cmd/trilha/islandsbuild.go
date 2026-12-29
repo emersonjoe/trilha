@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -46,8 +47,17 @@ func cmdIslands(args []string) error {
 	if err != nil {
 		return err
 	}
+	b, err := findBundle(p.Root)
+	if err != nil {
+		return err
+	}
 	if *check {
-		problems, err := checkIslandsBuild(p.Root)
+		var problems []string
+		if b != nil {
+			problems, err = b.check()
+		} else {
+			problems, err = checkIslandsBuild(p.Root)
+		}
 		if err != nil {
 			return err
 		}
@@ -58,6 +68,14 @@ func cmdIslands(args []string) error {
 			return fmt.Errorf(t("islands build stale"), len(problems))
 		}
 		fmt.Println("✓", t("islands build fresh"))
+		return nil
+	}
+	if b != nil {
+		n, err := b.build(context.Background(), os.Stdout)
+		if err != nil {
+			return err
+		}
+		fmt.Printf(t("bundle done"), n, bundleDir)
 		return nil
 	}
 	public := filepath.Join(p.Root, "public")
@@ -252,10 +270,39 @@ func findTSC(root string) (string, error) {
 	return "", errors.New(t("islands no tsc"))
 }
 
+// checkStepBundle is the same gate for a bundled project: the lock against
+// what is on disk, then the budget the project wrote for itself.
+func checkStepBundle(b *bundle) (string, []problem) {
+	var out []problem
+	for _, g := range []struct {
+		run func() ([]string, error)
+		fix string
+	}{{b.check, "fix islands build"}, {b.overBudget, "fix bundle budget"}} {
+		found, err := g.run()
+		if err != nil {
+			return statusFailed, []problem{{Tool: "islands", File: bundleManifest, Message: err.Error()}}
+		}
+		for _, m := range found {
+			out = append(out, problem{Tool: "islands", Message: m, Fix: t(g.fix)})
+		}
+	}
+	if len(out) > 0 {
+		return statusFailed, out
+	}
+	return statusOK, nil
+}
+
 // checkStepIslands is the gate of trilha check: skipped for a project without
 // islands/tsconfig.json, failed when the committed output is not what the
 // sources compile to — or when there is no tsc to tell.
 func checkStepIslands(p *project, _ bool) (string, []problem) {
+	b, err := findBundle(p.Root)
+	if err != nil {
+		return statusFailed, []problem{{Tool: "islands", File: bundleManifest, Message: err.Error()}}
+	}
+	if b != nil {
+		return checkStepBundle(b)
+	}
 	if _, err := os.Stat(filepath.Join(p.Root, islandsTSConfig)); err != nil {
 		return statusSkipped, nil
 	}

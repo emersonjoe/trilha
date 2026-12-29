@@ -25,17 +25,7 @@ func (r *Result) TypeScript() string {
 	b.WriteString("\n")
 
 	for _, o := range r.Objects {
-		writeDoc(&b, o.Doc, "")
-		b.WriteString("export interface " + o.Name + " {\n")
-		for _, p := range o.Props {
-			writeDoc(&b, p.Doc, "  ")
-			opt := ""
-			if p.Optional {
-				opt = "?"
-			}
-			b.WriteString("  " + tsKey(p.Name) + opt + ": " + p.Type + ";\n")
-		}
-		b.WriteString("}\n\n")
+		writeObject(&b, o)
 	}
 
 	b.WriteString("/** The props of each island, by the module path given to c.Island. */\n")
@@ -51,8 +41,30 @@ func (r *Result) TypeScript() string {
 		b.WriteString("  " + strconv.Quote(is.Src) + ": " + t + ";\n")
 	}
 	b.WriteString("}\n\n")
+	b.WriteString("/** The files each island may ask island.asset for, from c.IslandAssets. */\n")
+	b.WriteString("export interface TrilhaIslandAssets {\n")
+	for _, is := range r.Islands {
+		if len(is.Assets) > 0 {
+			b.WriteString("  " + strconv.Quote(is.Src) + ": " + strings.Join(is.Assets, " | ") + ";\n")
+		}
+	}
+	b.WriteString("}\n\n")
 	b.WriteString(runtime)
 	return b.String()
+}
+
+func writeObject(b *strings.Builder, o Object) {
+	writeDoc(b, o.Doc, "")
+	b.WriteString("export interface " + o.Name + " {\n")
+	for _, p := range o.Props {
+		writeDoc(b, p.Doc, "  ")
+		opt := ""
+		if p.Optional {
+			opt = "?"
+		}
+		b.WriteString("  " + tsKey(p.Name) + opt + ": " + p.Type + ";\n")
+	}
+	b.WriteString("}\n\n")
 }
 
 func writeDoc(b *strings.Builder, doc, indent string) {
@@ -105,11 +117,15 @@ export interface IslandInvalid extends IslandError {
 }
 
 /** The way back to the server, given to the mount function as its third argument. */
-export interface TrilhaIsland {
+export interface TrilhaIsland<A extends string = string> {
   /** The CSRF token of this response, the same one every form of the page carries. */
   csrf(): string;
   /** Aborted when the element leaves the page, so a swapped-away island stops writing. */
   readonly signal: AbortSignal;
+  /** The versioned address of a static file, from the folders given to c.IslandAssets. */
+  asset(path: A): string;
+  /** The same for an address already built, such as what a .gltf refers to; an unknown one comes back as it is. */
+  assetURL(url: string): string;
   get<T = unknown>(url: string): Promise<T>;
   post<T = unknown>(url: string, data?: unknown): Promise<T>;
   send<T = unknown>(method: string, url: string, data?: unknown): Promise<T>;
@@ -121,6 +137,6 @@ export interface TrilhaIsland {
 export type IslandMount<S extends keyof TrilhaIslandProps> = (
   el: HTMLElement,
   props: TrilhaIslandProps[S],
-  island: TrilhaIsland,
+  island: TrilhaIsland<S extends keyof TrilhaIslandAssets ? TrilhaIslandAssets[S] : string>,
 ) => void;
 `

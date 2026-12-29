@@ -3360,7 +3360,7 @@
     "kind": "func",
     "group": "forms",
     "signature": "NavigateScript(c *trilha.Ctx) h.Node",
-    "doc": "NavigateScript loads ui.nav.js, the behavior behind Navigate. Put it once,\nin the layout of the area that uses it — the kit's Head does not load it, so\nan app without client navigation does not download it.",
+    "doc": "NavigateScript loads ui.nav.js, the behavior behind Navigate. Put it once,\nin the layout of the area that uses it — the kit's Head does not load it, so\nan app without client navigation does not download it. It renders nothing on\na page that relaxed its own policy (Ctx.AllowWasm and the others): the links\nof that page load for real, so the relaxation ends with it.",
     "summary": "NavigateScript loads ui.nav.js, the behavior behind Navigate."
   },
   {

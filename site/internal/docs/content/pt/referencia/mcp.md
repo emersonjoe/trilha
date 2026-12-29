@@ -168,15 +168,27 @@ a mais antiga).
   `tools/call`, `Mcp-Name` (puro ou `=?base64?…?=`) são obrigatórios e precisam dizer o que o corpo
   diz, como todo `Mcp-Param-*` de parâmetro cujo esquema tem `x-mcp-header`; senão `400` com
   `-32020` (HeaderMismatch) antes de qualquer ferramenta rodar. Erros respondem `400`, método
-  desconhecido `404` com `-32601`. Sem sessão para segurar, um cabeçalho `Origin` com outro host
-  é recusado com `403` (a proteção contra DNS rebinding); hosts MCP não mandam `Origin` e não são
-  afetados.
+  desconhecido `404` com `-32601`.
 - **`2025-11-25`, `2025-06-18`, `2025-03-26`, com `initialize`.** A revisão pedida é a
   respondida; uma que o servidor não conhece recebe `2025-11-25`. Métodos: `initialize`, `ping`,
   `tools/list`, `tools/call`; as respostas são byte a byte as das versões anteriores. Em HTTP,
   `initialize` emite `Mcp-Session-Id`; mensagens sem sessão válida recebem `404`; sessões expiram
   após `SessionTTL` (1 h) sem uso; um cabeçalho `MCP-Protocol-Version` com revisão que o servidor
   não fala é `400`.
+
+**Quem pode chamar de um navegador.** Em HTTP, em toda revisão, o pedido cuja `Origin` é outro site
+é recusado com `403` antes de existir sessão. Hosts MCP não mandam `Origin` e não são afetados. Três
+coisas passam: o host da própria app, uma origem que o [`Config.CORS`](/pt/referencia/app) nomeia, e
+uma origem da lista do servidor:
+
+```go
+s := mcp.NewServer("orders", "1.0", tools...)
+s.AllowedOrigins = []string{"https://inspector.example.com"} // "*" desliga a checagem
+```
+
+Um CORS `"*"` não abre o servidor. Esta checagem não barra DNS rebinding, em que o nome do atacante
+está na `Origin` e no `Host`: num servidor na máquina de quem desenvolve ou numa rede interna,
+defina o [`Config.AllowedHosts`](/pt/referencia/app).
 
 Notificações são aceitas sem resposta (`202`). Só `POST` é aceito (`405` com `Allow: POST` para o
 resto). Corpo limitado a 4 MiB. Fora: resources, prompts, `subscriptions/listen`, a extensão de

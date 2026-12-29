@@ -35,6 +35,10 @@ type S3 struct {
 	// subdomain. MinIO and most self-hosted servers want it; AWS does not.
 	PathStyle bool
 
+	// CacheControl goes with every object Put writes, for a bucket a browser or
+	// a CDN reads directly. Empty sends none.
+	CacheControl string
+
 	// HTTP is the client. Nil is http.DefaultClient with a timeout, because a
 	// storage call with no deadline is a handler that hangs.
 	HTTP *http.Client
@@ -84,6 +88,9 @@ func (s *S3) Put(ctx context.Context, key string, r io.Reader, size int64, ctype
 	req.ContentLength = size
 	if ctype != "" {
 		req.Header.Set("Content-Type", ctype)
+	}
+	if s.CacheControl != "" {
+		req.Header.Set("Cache-Control", s.CacheControl)
 	}
 	// UNSIGNED-PAYLOAD: the body is a stream and hashing it would mean
 	// buffering the whole upload to sign it. The transport is TLS and the

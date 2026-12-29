@@ -18,9 +18,13 @@ pkg trilha, const NoTimeout time.Duration
 pkg trilha, const Off
 pkg trilha, const OfflineKeyField
 pkg trilha, const OfflineQueuedAtField
+pkg trilha, const PriorityHigh PreloadOption
+pkg trilha, const PriorityLow PreloadOption
 pkg trilha, const ProblemMediaType
 pkg trilha, const Prod Env
 pkg trilha, const ReportPath
+pkg trilha, const SocketGoingAway
+pkg trilha, const SocketPolicy
 pkg trilha, const StatusFail
 pkg trilha, const StatusPass
 pkg trilha, func AddRule(string, func(Field) bool)
@@ -93,6 +97,7 @@ pkg trilha, func WithApp(*App) TestOption
 pkg trilha, func WithBody(string, string) TestOption
 pkg trilha, func WithCookie(string, string) TestOption
 pkg trilha, func WithForm(url.Values) TestOption
+pkg trilha, func WithFormCSRF() TestOption
 pkg trilha, func WithHeader(string, string) TestOption
 pkg trilha, func WithJSON(any) TestOption
 pkg trilha, func WithSigned(string, string) TestOption
@@ -119,9 +124,11 @@ pkg trilha, method (*App) Route(string) (Route, bool)
 pkg trilha, method (*App) Routes() map[string][]string
 pkg trilha, method (*App) RunShutdown() error
 pkg trilha, method (*App) Security() *Security
+pkg trilha, method (*App) Service(string, func(context.Context) error)
 pkg trilha, method (*App) SetErrorPage(ErrorPageFunc)
 pkg trilha, method (*App) SetNotFound(PageFunc)
 pkg trilha, method (*App) SetRootLayout(LayoutFunc)
+pkg trilha, method (*App) StartServices()
 pkg trilha, method (*App) Values() map[string]any
 pkg trilha, method (*BusinessCalendar) Add(time.Time, int) time.Time
 pkg trilha, method (*BusinessCalendar) IsBusinessDay(time.Time) bool
@@ -140,25 +147,35 @@ pkg trilha, method (*Counter) Inc()
 pkg trilha, method (*Counter) With(...string) *Counter
 pkg trilha, method (*Ctx) Accepts(...string) string
 pkg trilha, method (*Ctx) Actor() Actor
+pkg trilha, method (*Ctx) AllowBlobImages()
+pkg trilha, method (*Ctx) AllowBlobWorkers()
 pkg trilha, method (*Ctx) AllowBody(int64)
+pkg trilha, method (*Ctx) AllowWasm()
 pkg trilha, method (*Ctx) App() *App
 pkg trilha, method (*Ctx) Asset(string) string
+pkg trilha, method (*Ctx) Assets(...string) map[string]string
 pkg trilha, method (*Ctx) Attachment(string, io.Reader, string) error
 pkg trilha, method (*Ctx) AttachmentFile(string, string) error
 pkg trilha, method (*Ctx) Audit(string, string, ...Fields)
+pkg trilha, method (*Ctx) Bare()
 pkg trilha, method (*Ctx) Base() string
 pkg trilha, method (*Ctx) Bind(any) error
 pkg trilha, method (*Ctx) BindJSON(any) error
+pkg trilha, method (*Ctx) BodyAttr(string, string)
+pkg trilha, method (*Ctx) BodyClass(...string)
 pkg trilha, method (*Ctx) CSRFToken() string
 pkg trilha, method (*Ctx) CSV(string, any) error
 pkg trilha, method (*Ctx) CacheControl(string)
+pkg trilha, method (*Ctx) Canonical(string)
 pkg trilha, method (*Ctx) Claim(string) (*Link, error)
 pkg trilha, method (*Ctx) ClearCookie(string)
 pkg trilha, method (*Ctx) ClientIP() string
 pkg trilha, method (*Ctx) Context() context.Context
 pkg trilha, method (*Ctx) Cookie(string) (*http.Cookie, error)
+pkg trilha, method (*Ctx) CrossOriginIsolate()
 pkg trilha, method (*Ctx) Draft(string) *Draft
 pkg trilha, method (*Ctx) ETag(string) bool
+pkg trilha, method (*Ctx) EarlyHints()
 pkg trilha, method (*Ctx) Env() Env
 pkg trilha, method (*Ctx) File(string, FileRules) (*Upload, error)
 pkg trilha, method (*Ctx) Files(string, FileRules) ([]*Upload, error)
@@ -169,18 +186,21 @@ pkg trilha, method (*Ctx) FormErr() error
 pkg trilha, method (*Ctx) Fragment() string
 pkg trilha, method (*Ctx) Get(string) any
 pkg trilha, method (*Ctx) HTML(int, h.Node) error
+pkg trilha, method (*Ctx) Head(...h.Node)
 pkg trilha, method (*Ctx) Header(string, string)
 pkg trilha, method (*Ctx) Hijack() (net.Conn, *bufio.ReadWriter, error)
 pkg trilha, method (*Ctx) Inline(string, io.Reader, string) error
 pkg trilha, method (*Ctx) InlineFile(string, string) error
 pkg trilha, method (*Ctx) IsPrefetch() bool
 pkg trilha, method (*Ctx) Island(string, any, ...h.Node) h.Node
+pkg trilha, method (*Ctx) IslandAssets(...string) h.Node
 pkg trilha, method (*Ctx) JSON(int, any) error
 pkg trilha, method (*Ctx) LastModified(time.Time) bool
 pkg trilha, method (*Ctx) Link(string, LinkOpts) (string, error)
 pkg trilha, method (*Ctx) Locale() string
 pkg trilha, method (*Ctx) Location() *time.Location
 pkg trilha, method (*Ctx) Log() *slog.Logger
+pkg trilha, method (*Ctx) Meta(string, string)
 pkg trilha, method (*Ctx) NoReadDeadline() error
 pkg trilha, method (*Ctx) NoWriteDeadline() error
 pkg trilha, method (*Ctx) Nonce() string
@@ -189,6 +209,7 @@ pkg trilha, method (*Ctx) Pattern() string
 pkg trilha, method (*Ctx) Pipe(*http.Response) error
 pkg trilha, method (*Ctx) PollEvery(time.Duration)
 pkg trilha, method (*Ctx) PollStop()
+pkg trilha, method (*Ctx) Preload(string, string, ...PreloadOption)
 pkg trilha, method (*Ctx) Probing() bool
 pkg trilha, method (*Ctx) PushURL(string)
 pkg trilha, method (*Ctx) Query(string) string
@@ -209,9 +230,11 @@ pkg trilha, method (*Ctx) SetRequest(*http.Request)
 pkg trilha, method (*Ctx) SetSigned(string, string, time.Duration) error
 pkg trilha, method (*Ctx) SetTitle(string)
 pkg trilha, method (*Ctx) Signed(string) (string, bool)
+pkg trilha, method (*Ctx) Socket(SocketOpts) (*Socket, error)
 pkg trilha, method (*Ctx) Standalone() bool
 pkg trilha, method (*Ctx) Status(int)
 pkg trilha, method (*Ctx) Stream() *Stream
+pkg trilha, method (*Ctx) Stylesheet(string)
 pkg trilha, method (*Ctx) T(string, ...any) string
 pkg trilha, method (*Ctx) Text(int, string) error
 pkg trilha, method (*Ctx) Title() string
@@ -259,6 +282,11 @@ pkg trilha, method (*Settings) Update(*Ctx) error
 pkg trilha, method (*Settings) Values() map[string]string
 pkg trilha, method (*Signer) Sign(string, time.Time) (string, error)
 pkg trilha, method (*Signer) Verify(string, time.Time) (string, bool)
+pkg trilha, method (*Socket) Allow() bool
+pkg trilha, method (*Socket) Context() context.Context
+pkg trilha, method (*Socket) Done()
+pkg trilha, method (*Socket) End(int, string)
+pkg trilha, method (*Socket) OnEnd(func(int, string))
 pkg trilha, method (*Stream) Comment(string) error
 pkg trilha, method (*Stream) Done() <-chan struct{}
 pkg trilha, method (*Stream) Flush()
@@ -269,6 +297,8 @@ pkg trilha, method (*TestClient) Get(string, ...TestOption) *TestResponse
 pkg trilha, method (*TestClient) PostForm(string, url.Values, ...TestOption) *TestResponse
 pkg trilha, method (*TestClient) PostJSON(string, any, ...TestOption) *TestResponse
 pkg trilha, method (*TestClient) Request(string, string, ...TestOption) *TestResponse
+pkg trilha, method (*TestClient) SubmitForm(*TestResponse, string, url.Values, ...TestOption) *TestResponse
+pkg trilha, method (*TestClient) WebSocket(string, ...TestOption) (string, http.Header)
 pkg trilha, method (*TestResponse) Cookie(string) *http.Cookie
 pkg trilha, method (*TestResponse) JSON(any) *TestResponse
 pkg trilha, method (*TestResponse) Snapshot() PageSnapshot
@@ -383,6 +413,7 @@ pkg trilha, type Compression struct, MinSize int
 pkg trilha, type Config struct
 pkg trilha, type Config struct, Addr string
 pkg trilha, type Config struct, AllowedHosts []string
+pkg trilha, type Config struct, AssetBases map[string]string
 pkg trilha, type Config struct, Audit AuditSink
 pkg trilha, type Config struct, BasePath string
 pkg trilha, type Config struct, CORS CORS
@@ -394,6 +425,7 @@ pkg trilha, type Config struct, DevReload string
 pkg trilha, type Config struct, Drafts DraftStore
 pkg trilha, type Config struct, Env Env
 pkg trilha, type Config struct, Idempotency IdempotencyStore
+pkg trilha, type Config struct, ImportMap map[string]string
 pkg trilha, type Config struct, Links LinkStore
 pkg trilha, type Config struct, Locale string
 pkg trilha, type Config struct, LocaleOf func(*Ctx) string
@@ -414,10 +446,12 @@ pkg trilha, type Config struct, Secret []byte
 pkg trilha, type Config struct, Security Security
 pkg trilha, type Config struct, StaticCacheControl string
 pkg trilha, type Config struct, StaticHeaders func(string, http.Header)
+pkg trilha, type Config struct, StaticTypes map[string]string
 pkg trilha, type Config struct, TimeZone string
 pkg trilha, type Config struct, Timeouts Timeouts
 pkg trilha, type Config struct, TrustedProxies []string
 pkg trilha, type Config struct, Upstreams map[string]Upstream
+pkg trilha, type Config struct, Workers map[string]WorkerPolicy
 pkg trilha, type Connection struct
 pkg trilha, type Connection struct, Auth string
 pkg trilha, type Connection struct, CreatedAt time.Time
@@ -585,6 +619,7 @@ pkg trilha, type PageSnapshot struct
 pkg trilha, type PageSnapshot struct, Body string
 pkg trilha, type PageSnapshot struct, Header http.Header
 pkg trilha, type PageSnapshot struct, Status int
+pkg trilha, type PreloadOption string
 pkg trilha, type Problem struct
 pkg trilha, type Problem struct, Detail string
 pkg trilha, type Problem struct, Extra map[string]any
@@ -659,7 +694,9 @@ pkg trilha, type SearchStoreQuery struct, Tenant string
 pkg trilha, type SearchStoreQuery struct, Terms []string
 pkg trilha, type Secret string
 pkg trilha, type Security struct
+pkg trilha, type Security struct, COEP string
 pkg trilha, type Security struct, COOP string
+pkg trilha, type Security struct, CORP string
 pkg trilha, type Security struct, CSP string
 pkg trilha, type Security struct, CSPExtra map[string][]string
 pkg trilha, type Security struct, CSPRemove map[string][]string
@@ -690,6 +727,14 @@ pkg trilha, type Snippet []SnippetPart
 pkg trilha, type SnippetPart struct
 pkg trilha, type SnippetPart struct, Match bool
 pkg trilha, type SnippetPart struct, Text string
+pkg trilha, type Socket struct
+pkg trilha, type SocketOpts struct
+pkg trilha, type SocketOpts struct, Check func(context.Context) error
+pkg trilha, type SocketOpts struct, CheckEvery time.Duration
+pkg trilha, type SocketOpts struct, Key string
+pkg trilha, type SocketOpts struct, MaxPerKey int
+pkg trilha, type SocketOpts struct, Messages RateLimit
+pkg trilha, type SocketOpts struct, Origins []string
 pkg trilha, type Stream struct
 pkg trilha, type TestClient struct
 pkg trilha, type TestOption func(*testOptions)
@@ -737,6 +782,9 @@ pkg trilha, type VersionStore interface, Save(context.Context, string, string, V
 pkg trilha, type VersionedOpts struct
 pkg trilha, type VersionedOpts struct, Store VersionStore
 pkg trilha, type Versioned[T any] struct
+pkg trilha, type WorkerPolicy struct
+pkg trilha, type WorkerPolicy struct, Isolated bool
+pkg trilha, type WorkerPolicy struct, Wasm bool
 pkg trilha, var BindInvalid
 pkg trilha, var ConnectionAuths
 pkg trilha, var ErrCannotInline
@@ -747,8 +795,10 @@ pkg trilha, var ErrNoVersion
 pkg trilha, var ErrNotFound
 pkg trilha, var ErrRateLimited
 pkg trilha, var ErrSealed
+pkg trilha, var ErrSocketClosed
 pkg trilha, var ErrUnknownKind
 pkg trilha, var ErrVersionFrozen
+pkg trilha, var IslandLazy
 pkg trilha, var MaxItems
 pkg trilha, var ProblemType func(int) string
 pkg trilha, var SchemaTypes
@@ -945,6 +995,7 @@ pkg ai/mcp, type FromRoutesOpts struct, Name string
 pkg ai/mcp, type FromRoutesOpts struct, OpenAPI []byte
 pkg ai/mcp, type FromRoutesOpts struct, Version string
 pkg ai/mcp, type Server struct
+pkg ai/mcp, type Server struct, AllowedOrigins []string
 pkg ai/mcp, type Server struct, SessionTTL time.Duration
 pkg ai/mcp, type ToolInfo struct
 pkg ai/mcp, type ToolInfo struct, Description string
@@ -1309,6 +1360,7 @@ pkg blob, type Ref struct, Size int64
 pkg blob, type Ref struct, Type string
 pkg blob, type S3 struct
 pkg blob, type S3 struct, Bucket string
+pkg blob, type S3 struct, CacheControl string
 pkg blob, type S3 struct, Endpoint string
 pkg blob, type S3 struct, HTTP *http.Client
 pkg blob, type S3 struct, Key string
@@ -1585,6 +1637,61 @@ pkg mail, type Sent struct, To []string
 pkg mail, type Transport interface
 pkg mail, type Transport interface, Deliver(context.Context, string, []string, []byte) error
 pkg mail, var ErrNotConfigured
+pkg room, const Disconnect Slow
+pkg room, const DropOldest Slow
+pkg room, func New[K comparable, M any](Options[K, M]) *Hub[K, M]
+pkg room, method (*Hub) Attach(*trilha.App, string)
+pkg room, method (*Hub) Broadcast(K, M) int
+pkg room, method (*Hub) Close()
+pkg room, method (*Hub) Join(K, string) (*Member[K, M], error)
+pkg room, method (*Hub) Keys() []K
+pkg room, method (*Hub) Presence(K) []string
+pkg room, method (*Hub) Room(K) *Room[K, M]
+pkg room, method (*Member) C() <-chan M
+pkg room, method (*Member) Done() <-chan struct{}
+pkg room, method (*Member) Dropped() uint64
+pkg room, method (*Member) Err() error
+pkg room, method (*Member) Leave()
+pkg room, method (*Member) Room() *Room[K, M]
+pkg room, method (*Member) Say(M) bool
+pkg room, method (*Member) Send(M) bool
+pkg room, method (*Member) Who() string
+pkg room, method (*Room) Arrived() <-chan struct{}
+pkg room, method (*Room) Broadcast(M) int
+pkg room, method (*Room) Inbox() []Said[K, M]
+pkg room, method (*Room) Key() K
+pkg room, method (*Room) Loop(context.Context, time.Duration, func(uint64) error) error
+pkg room, method (*Room) LoopWith(context.Context, Loop, func(uint64) error) error
+pkg room, method (*Room) Presence() []string
+pkg room, method (Loop) Run(context.Context, func(uint64) error) error
+pkg room, type Clock interface
+pkg room, type Clock interface, Now() time.Time
+pkg room, type Clock interface, Sleep(context.Context, time.Duration) error
+pkg room, type Hub[K comparable, M any] struct
+pkg room, type Loop struct
+pkg room, type Loop struct, Clock Clock
+pkg room, type Loop struct, Every time.Duration
+pkg room, type Loop struct, MaxSteps int
+pkg room, type Loop struct, Skipped func(int)
+pkg room, type Loop struct, Took func(time.Duration)
+pkg room, type Member[K comparable, M any] struct
+pkg room, type Options struct, Buffer int
+pkg room, type Options struct, Linger time.Duration
+pkg room, type Options struct, Logger *slog.Logger
+pkg room, type Options struct, MaxMembers int
+pkg room, type Options struct, OnePerWho bool
+pkg room, type Options struct, Run func(context.Context, *Room[K, M]) error
+pkg room, type Options struct, Slow Slow
+pkg room, type Options[K comparable, M any] struct
+pkg room, type Room[K comparable, M any] struct
+pkg room, type Said struct, From *Member[K, M]
+pkg room, type Said struct, Msg M
+pkg room, type Said[K comparable, M any] struct
+pkg room, type Slow int
+pkg room, var ErrClosed
+pkg room, var ErrFull
+pkg room, var ErrReplaced
+pkg room, var ErrSlow
 pkg task, const Done State
 pkg task, const Failed State
 pkg task, const Interrupted State

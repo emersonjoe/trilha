@@ -121,7 +121,8 @@ module. And an island that outgrows a file — a game, an editor, an engine — 
 TypeScript: put the sources and their `tsconfig.json` in `islands/`, and
 `trilha islands build` compiles them with the project's own `tsc` into `public/`, where the
 output is committed. `trilha check` fails when `public/` is not what `islands/` compiles to.
-There is still no bundler: each `.ts` becomes one `.js`, imported by its path.
+The kit has no bundler: each `.ts` becomes one `.js`, imported by its path. An island that needs
+an npm package [brings its own](/cookbook/bundled-island).
 
 ## Challenge
 

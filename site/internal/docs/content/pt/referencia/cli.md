@@ -35,11 +35,12 @@ trilha version
 | `generate crud` | lê um struct e escreve tudo: lista, criar, editar, excluir, um store — em memória ou em SQL — e um teste |
 | `add` | escreve uma receita do framework no projeto: a trilha de auditoria, chaves de API, uma seção de configurações |
 | `dev` | `gen` + `go build` + executa o app em uma porta interna + proxy em `--addr` + recarga por SSE + inspetor de rotas em `/_trilha/routes`. O `--addr` padrão é `127.0.0.1:3000`, só nesta máquina: a porta serve páginas de erro com código-fonte, o inspetor de rotas e o `/_trilha/report`. `--addr :3000` abre para a rede (o celular no mesmo Wi-Fi, uma VM) e mostra um aviso; dentro de um container (`/.dockerenv`, `/run/.containerenv`, `KUBERNETES_SERVICE_HOST`) o padrão é `:3000`, para a porta publicada chegar nele |
-| `build` | `gen` + `go build -trimpath -ldflags="-s -w"` com `CGO_ENABLED=0` |
+| `build` | `gen` + o pacote das ilhas, se `islands/` mudou desde o último + `go build -trimpath -ldflags="-s -w"` com `CGO_ENABLED=0` |
 | `export` | `gen` + `go build` + executa com `TRILHA_EXPORT` para gerar HTML estático |
 | `openapi` | escreve o documento OpenAPI 3.1 das rotas de API (`-o -` na saída padrão) |
 | `routes` | imprime `MÉTODOS PADRÃO ORIGEM` para cada rota |
-| `islands build` | compila `islands/*.ts` para `public/` com o `tsc` do projeto; `--check` compara |
+| `wasm build`, `wasm test` | compila os pacotes Go de `wasm/` para o navegador, ou roda os testes deles dos dois lados |
+| `islands build` | compila `islands/*.ts` para `public/` com o `tsc` do projeto, ou roda o empacotador do `islands/package.json`; `--check` compara |
 | `check` | o portão único: `gen`, `gofmt`, `vet`, `test`, `audit` e `openapi`, nesta ordem, parando na primeira falha |
 | `ctx` | o mapa do projeto — rotas, API, tipos, setup — numa leitura só, em Markdown ou JSON |
 | `audit` | checklist de segurança antes de publicar (veja [Segurança](/pt/referencia/seguranca)); entre as checagens, a rota que guarda módulo segurado por unidade — `auth.Grant("editar", auth.ScopeUnit)` — e nunca chama o `Requirement.In(c, unidade)` com a unidade do registro |
@@ -249,6 +250,7 @@ parte:
 ```bash
 trilha generate route /api/posts/{id}/comments --methods GET,POST --bind Comment
 trilha generate page /contato --form Contact --layout app/layout.go
+trilha generate page /jogar --bare     # uma tela inteira, sem os layouts
 trilha generate test /api/posts
 ```
 
@@ -555,6 +557,88 @@ porque o `go build` não tem node: o `--check` (e o portão `islands` do `trilha
 roda no projeto com `islands/tsconfig.json`) reprova o arquivo diferente, o que falta e o que
 tem o cabeçalho mas cuja fonte sumiu.
 
+### Com um empacotador
+
+O `tsc` leva um arquivo a um arquivo, então ele não traz um pacote do npm. Quando o
+`islands/package.json` tem um script `build`, o `trilha islands build` roda esse script no lugar,
+com o gerenciador de pacotes cujo lockfile está lá. A Trilha não traz empacotador nem escolhe um: o
+script grava módulos ES na pasta da variável `TRILHA_OUT`, e essa pasta vira o `public/islands/`,
+**inteira**. Não guarde nada seu ali.
+
+```json
+{
+  "scripts": { "build": "node build.mjs", "watch": "node build.mjs --watch" },
+  "trilha": { "maxGzipKB": 200 }
+}
+```
+
+| Comando | O que faz com o pacote |
+|---|---|
+| `trilha islands build` | roda o `build`; uma falha deixa o `public/islands/` como estava |
+| `trilha islands build --check`, `trilha check` | compara `islands/` e `public/islands/` com o `islands/bundle.lock`; não roda JavaScript nem precisa de node |
+| `trilha check` | reprova também a ilha que passa do `maxGzipKB`: o módulo dela e o que ele importa estaticamente, comprimidos |
+| `trilha build` | roda o `build` só quando a conferência reprovaria |
+| `trilha dev` | constrói se estiver velho e depois roda o `watch`; sem esse script, o `build` a cada mudança |
+
+O pacote está velho quando algo em `islands/` muda. Se o script lê alguma coisa fora dela, cite esses
+arquivos e pastas em `trilha.sources`, a partir de `islands/`; um script com `..` e sem `sources` é um
+erro, e `"sources": []` diz que o que está lá fora não decide o pacote.
+
+Commite o `public/islands/` e o `islands/bundle.lock`. O lock diz que o pacote é o que saiu dessas
+fontes na máquina de alguém; não prova o que o empacotador fez lá. Para provar, rode `npm ci` e
+`trilha islands build` na CI e reprove se houver `git diff`. Instalar os pacotes é sempre com você.
+A receita está em [Um pacote do npm dentro de uma ilha](/pt/receitas/ilha-empacotada).
+
+## trilha assets push
+
+Uma pasta de `public/` com um arquivo `.external` vazio fica fora do binário. No lugar dela o
+`trilha build` grava `public/assets.manifest.json`, com a versão e o tamanho de cada arquivo, e a app
+dá os endereços sem ter os arquivos.
+
+```bash
+touch public/models/.external
+trilha assets push s3://my-bucket/game?region=sa-east-1   # manda o que mudou
+trilha assets push s3://my-bucket/game --check            # não manda nada; reprova se faltar algo
+trilha assets push /srv/cdn/game                          # uma pasta, para um servidor seu
+```
+
+As credenciais são `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` e `AWS_SESSION_TOKEN`. O
+`endpoint=https://…` no endereço aponta para outro serviço compatível com S3. O arquivo que saiu do
+projeto continua no destino: uma página ainda aberta pode pedi-lo. Uma CI sem os arquivos pesados
+constrói com o manifesto commitado. A receita está em [Arquivos grandes demais para o
+binário](/pt/receitas/recursos-pesados).
+
+O `trilha audit` avisa quando `public/` põe mais de 50 MB no binário, com os dez maiores arquivos, e
+quando um arquivo acima de 4 MB não tem [cópia comprimida](/pt/referencia/app#estaticos) ao
+lado.
+
+## trilha wasm
+
+Um pacote Go em `wasm/<nome>/` roda dos dois lados: o servidor o importa, e o navegador o roda compilado
+para WebAssembly.
+
+```bash
+trilha wasm build   # wasm/sim/ → public/wasm/sim.wasm, sim.js e sim.d.ts
+trilha wasm test    # os testes de wasm/, aqui e compilados para WebAssembly (precisa de node)
+```
+
+O `trilha build` e o `trilha dev` fazem o primeiro sozinhos. A saída leva o `wasm_exec.js` do Go que a
+fez, depende dessa versão e não é commitada: a pasta traz o próprio `.gitignore`. Por isso um `go build`
+puro precisa do `trilha wasm build` antes.
+
+Toda função exportada do pacote vira uma função do módulo, com a primeira letra minúscula:
+
+| Em Go | Em JavaScript | Como atravessa |
+|---|---|---|
+| `bool`, `string`, números, e os tipos definidos sobre eles | `boolean`, `string`, `number` | direto; um inteiro acima de 2⁵³ perde dígitos |
+| `[]byte`, `[]float32`, `[]float64`, `[]int32` | `Uint8Array`, `Float32Array`, `Float64Array`, `Int32Array` | uma cópia em cada sentido |
+| structs, mapas e outras fatias | objetos e arrays, com o tipo do struct | JSON |
+| um último resultado do tipo `error`, ou um pânico | uma exceção | |
+
+A função variádica, genérica, que devolve dois valores além do erro, ou que recebe função, canal ou
+interface fica de fora, e o build avisa. `//trilha:wasm maxGzipKB=700` no pacote é um limite de tamanho
+que o `trilha check` cobra. A receita está em [Go no navegador](/pt/receitas/go-no-navegador).
+
 ## trilha migrate
 
 Lê um projeto Next.js e grava as duas coisas mecânicas de uma migração: a árvore de pastas do
@@ -720,8 +804,9 @@ O que é deduzido e as diretivas `openapi:` estão em [APIs](/pt/aprender/api#do
 
 ## trilha check
 
-Oito portões num comando, na ordem que falha mais barato primeiro: `gen`, `islands` (só se o
-projeto tem `islands/tsconfig.json`; veja o [islands build](#trilha-islands-build)), `gofmt`, `vet`,
+Nove portões num comando, na ordem que falha mais barato primeiro: `gen`, `islands` (só se o
+projeto tem `islands/tsconfig.json` ou um pacote; veja o [islands build](#trilha-islands-build)), `wasm` (só
+se o projeto tem `wasm/`), `gofmt`, `vet`,
 `test`, `audit` (sem a varredura de vulnerabilidades, que precisa de rede), `openapi` (só se o
 projeto guarda o documento — o `openapi.json` da raiz e cada cópia dentro de `app/`, como a
 que [`mcp.FromRoutes`](/pt/referencia/mcp#a-sua-api-como-ferramentas) embute) e `i18n` (só se

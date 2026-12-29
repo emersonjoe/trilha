@@ -8,6 +8,7 @@
 package islands
 
 import (
+	"encoding/json"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -16,9 +17,13 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/emersonjoe/trilha/internal/assets"
 )
 
 // Prop is one field of a props struct, named the way encoding/json names it.
@@ -34,6 +39,10 @@ type Island struct {
 	Src  string // the module path, as written: "/editor.js"
 	Type string // the TypeScript interface name, empty when the props are unknown
 	From string // the Go type the props came from, for the doc comment
+	// Assets are the TypeScript literals of the files c.IslandAssets gave it,
+	// or a template (`/audio/${string}`) for a pattern that matches no file of
+	// public/: a mount, or a folder that is not on this machine.
+	Assets []string
 }
 
 // Object is a TypeScript interface written from a Go struct.
@@ -61,17 +70,7 @@ func Scan(root string) (*Result, error) {
 		}
 		return nil, err
 	}
-	s := &scanner{
-		fset:    token.NewFileSet(),
-		structs: map[string]*structDecl{},
-		byName:  map[string][]*structDecl{},
-		named:   map[string]ast.Expr{},
-		seen:    map[string]bool{},
-		imports: map[string]map[string]string{},
-		pkgName: map[string]string{},
-		noted:   map[string]bool{},
-		res:     &Result{},
-	}
+	s := newScanner(root)
 	files, err := goFiles(root)
 	if err != nil {
 		return nil, err
@@ -99,6 +98,21 @@ func Scan(root string) (*Result, error) {
 	return s.res, nil
 }
 
+func newScanner(root string) *scanner {
+	return &scanner{
+		root:    root,
+		fset:    token.NewFileSet(),
+		structs: map[string]*structDecl{},
+		byName:  map[string][]*structDecl{},
+		named:   map[string]ast.Expr{},
+		seen:    map[string]bool{},
+		imports: map[string]map[string]string{},
+		pkgName: map[string]string{},
+		noted:   map[string]bool{},
+		res:     &Result{},
+	}
+}
+
 type fileInfo struct {
 	path string
 	dir  string
@@ -113,6 +127,7 @@ type structDecl struct {
 }
 
 type scanner struct {
+	root    string // the app directory; public/ is beside it
 	fset    *token.FileSet
 	files   []fileInfo
 	structs map[string]*structDecl       // dir + "." + name
@@ -123,6 +138,7 @@ type scanner struct {
 	imports map[string]map[string]string // dir → package name in its files → dir of the package, or "ext:" + import path
 	noted   map[string]bool              // notes already written
 	pkgName map[string]string            // dir → the package clause of its files
+	consts  map[string][]string          // dir + "." + type name → the string constants declared with it, quoted
 	results map[string]ast.Expr          // dir + "." + func name → its first result type
 	res     *Result
 }
@@ -229,6 +245,9 @@ func (s *scanner) index(fi fileInfo) {
 			s.results[fi.dir+"."+fd.Name.Name] = fd.Type.Results.List[0].Type
 		}
 		gd, ok := d.(*ast.GenDecl)
+		if ok && gd.Tok == token.CONST {
+			s.constants(fi.dir, gd)
+		}
 		if !ok || gd.Tok != token.TYPE {
 			continue
 		}
@@ -250,6 +269,48 @@ func (s *scanner) index(fi fileInfo) {
 			s.named[fi.dir+"."+ts.Name.Name] = ts.Type
 		}
 	}
+}
+
+// constants records the values of a closed list: type Quality string and
+// const (Low Quality = "low"; High Quality = "high").
+func (s *scanner) constants(dir string, gd *ast.GenDecl) {
+	for _, sp := range gd.Specs {
+		vs, ok := sp.(*ast.ValueSpec)
+		if !ok {
+			continue
+		}
+		id, ok := vs.Type.(*ast.Ident)
+		if !ok || id.Name == "string" {
+			continue
+		}
+		for _, v := range vs.Values {
+			lit, ok := v.(*ast.BasicLit)
+			if !ok || lit.Kind != token.STRING {
+				continue
+			}
+			if val, err := strconv.Unquote(lit.Value); err == nil {
+				if s.consts == nil {
+					s.consts = map[string][]string{}
+				}
+				key := dir + "." + id.Name
+				if js, err := json.Marshal(val); err == nil && !slices.Contains(s.consts[key], string(js)) {
+					s.consts[key] = append(s.consts[key], string(js))
+				}
+			}
+		}
+	}
+}
+
+// defined is the TypeScript of a defined type that is not a struct: the union
+// of its constants when it is a string that has some, else what is under it.
+func (s *scanner) defined(dir, name string, under ast.Expr) string {
+	if id, ok := under.(*ast.Ident); ok && id.Name == "string" {
+		if vals := s.consts[dir+"."+name]; len(vals) > 0 {
+			return strings.Join(vals, " | ")
+		}
+	}
+	ts, _ := s.tsType(dir, under)
+	return ts
 }
 
 // calls walks a file for c.Island("/x.js", Props{...}), knowing the function
@@ -284,8 +345,80 @@ func (s *scanner) callsIn(fi fileInfo, root ast.Node, fn *ast.FuncDecl) {
 		}
 		s.seen[src] = true
 		s.island(fi, src, call.Args[1], fn)
+		s.res.Islands[len(s.res.Islands)-1].Assets = s.assets(call.Args[2:])
 		return true
 	})
+}
+
+// assets reads c.IslandAssets("/models/**") among the children of an island.
+// A pattern that is not a literal leaves the type open.
+func (s *scanner) assets(children []ast.Expr) []string {
+	var out []string
+	for _, ch := range children {
+		call, ok := ch.(*ast.CallExpr)
+		if !ok {
+			continue
+		}
+		if sel, ok := call.Fun.(*ast.SelectorExpr); !ok || sel.Sel.Name != "IslandAssets" {
+			continue
+		}
+		for _, a := range call.Args {
+			lit, ok := a.(*ast.BasicLit)
+			if !ok || lit.Kind != token.STRING {
+				return nil
+			}
+			pattern, err := strconv.Unquote(lit.Value)
+			if err != nil {
+				return nil
+			}
+			out = append(out, s.assetTypes(pattern)...)
+		}
+	}
+	sort.Strings(out)
+	return slices.Compact(out)
+}
+
+func (s *scanner) assetTypes(pattern string) []string {
+	public := filepath.Join(filepath.Dir(s.root), "public")
+	re := globRegexp(pattern)
+	exists := func(name string) bool {
+		_, err := os.Stat(filepath.Join(public, filepath.FromSlash(name)))
+		return err == nil
+	}
+	var out []string
+	_ = filepath.WalkDir(public, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil //nolint:nilerr // no public/ is no file
+		}
+		if p != public && strings.HasPrefix(d.Name(), ".") {
+			if d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		rel, _ := filepath.Rel(public, p)
+		if name := "/" + filepath.ToSlash(rel); !d.IsDir() && assets.ByName(name, exists) && re.MatchString(name) {
+			out = append(out, strconv.Quote(name))
+		}
+		return nil
+	})
+	if len(out) > 0 {
+		return out
+	}
+	t := strings.NewReplacer("`", "", "\\", "", "$", "", "?", "*").Replace(path.Clean("/" + pattern))
+	for strings.Contains(t, "**") {
+		t = strings.ReplaceAll(t, "**", "*")
+	}
+	return []string{"`" + strings.ReplaceAll(t, "*", "${string}") + "`"}
+}
+
+// globRegexp is the one Ctx.Assets uses: "*" inside a folder, "**" across.
+func globRegexp(pattern string) *regexp.Regexp {
+	q := regexp.QuoteMeta(path.Clean("/" + pattern))
+	q = strings.ReplaceAll(q, `\*\*`, `.+`)
+	q = strings.ReplaceAll(q, `\*`, `[^/]*`)
+	q = strings.ReplaceAll(q, `\?`, `[^/]`)
+	return regexp.MustCompile("^" + q + "$")
 }
 
 func (s *scanner) island(fi fileInfo, src string, props ast.Expr, fn *ast.FuncDecl) {
@@ -474,6 +607,9 @@ func (s *scanner) tsType(dir string, e ast.Expr) (string, bool) {
 			return "string", false // encoding/json writes bytes as base64
 		}
 		inner, _ := s.tsType(dir, t.Elt)
+		if strings.Contains(inner, " | ") {
+			inner = "(" + inner + ")"
+		}
 		return inner + "[]", false
 	case *ast.MapType:
 		val, _ := s.tsType(dir, t.Value)
@@ -517,8 +653,7 @@ func (s *scanner) qualified(dir string, t *ast.SelectorExpr) string {
 				return s.object(sd)
 			}
 			if under, ok := s.named[target+"."+t.Sel.Name]; ok {
-				ts, _ := s.tsType(target, under)
-				return ts
+				return s.defined(target, t.Sel.Name, under)
 			}
 		}
 	}
@@ -546,8 +681,7 @@ func (s *scanner) ident(dir, name string) string {
 		return s.object(sd)
 	}
 	if under, ok := s.named[dir+"."+name]; ok {
-		ts, _ := s.tsType(dir, under)
-		return ts
+		return s.defined(dir, name, under)
 	}
 	for d := range s.structs {
 		if strings.HasSuffix(d, "."+name) {
@@ -556,8 +690,7 @@ func (s *scanner) ident(dir, name string) string {
 	}
 	for k, under := range s.named {
 		if strings.HasSuffix(k, "."+name) {
-			ts, _ := s.tsType(dir, under)
-			return ts
+			return s.defined(strings.TrimSuffix(k, "."+name), name, under)
 		}
 	}
 	return "unknown"
