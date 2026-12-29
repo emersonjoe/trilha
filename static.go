@@ -7,6 +7,8 @@ import (
 	"path"
 	"sort"
 	"strings"
+
+	"github.com/emersonjoe/trilha/internal/assets"
 )
 
 // mount is one entry of Config.Mounts, with the prefix already normalized.
@@ -71,7 +73,7 @@ func (a *App) serveStatic(w http.ResponseWriter, req *http.Request) bool {
 	// The name given out is the one from the URL, not the one inside the
 	// mount: it is what tells two mounts apart in StaticHeaders.
 	name := strings.TrimPrefix(path.Clean("/"+req.URL.Path), "/")
-	if a.cfg.Env != Dev && strings.HasSuffix(name, ".d.ts") {
+	if a.cfg.Env != Dev && (strings.HasSuffix(name, ".d.ts") || name == assets.ManifestFile) {
 		// Declarations are for the editor. islands.d.ts sits in public/ to be
 		// beside the modules it describes, and told whoever asked the props of
 		// every island, those behind a login included (#348).
@@ -127,32 +129,10 @@ func (a *App) staticType(name string) string {
 	if ct, ok := a.cfg.StaticTypes[ext]; ok {
 		return ct
 	}
-	if ct, ok := staticTypes[ext]; ok {
+	if ct, ok := assets.Types[ext]; ok {
 		return ct
 	}
 	return mime.TypeByExtension(ext)
-}
-
-var staticTypes = map[string]string{
-	".html": "text/html; charset=utf-8", ".htm": "text/html; charset=utf-8",
-	".css": "text/css; charset=utf-8", ".txt": "text/plain; charset=utf-8",
-	".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
-	".json": "application/json", ".map": "application/json",
-	".webmanifest": "application/manifest+json", ".wasm": "application/wasm",
-	".xml": "text/xml; charset=utf-8", ".pdf": "application/pdf",
-
-	".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
-	".gif": "image/gif", ".webp": "image/webp", ".avif": "image/avif", ".ico": "image/x-icon",
-	".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".otf": "font/otf",
-
-	".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".aac": "audio/aac", ".ogg": "audio/ogg",
-	".oga": "audio/ogg", ".opus": "audio/ogg", ".wav": "audio/wav", ".flac": "audio/flac",
-	".weba": "audio/webm", ".webm": "video/webm", ".mp4": "video/mp4", ".ogv": "video/ogg",
-
-	".gltf": "model/gltf+json", ".glb": "model/gltf-binary",
-	".ktx2": "image/ktx2", ".ktx": "image/ktx", ".hdr": "image/vnd.radiance", ".exr": "image/x-exr",
-	// No registered type: the loaders read the bytes and do not look at it.
-	".bin": "application/octet-stream", ".drc": "application/octet-stream", ".basis": "application/octet-stream",
 }
 
 // staticCompressible adds to the text types the binary ones that hold plain

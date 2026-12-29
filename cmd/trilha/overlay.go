@@ -13,17 +13,26 @@ import (
 // away: with Go 1.22 an overlay does not add or change a file of an embed. "" is no
 // overlay; the caller removes the file it names.
 func binaryOverlay(root string) (string, error) {
+	external, err := externalFolders(root)
+	if err != nil {
+		return "", err
+	}
 	replace := map[string]string{}
 	kept := 0
 	public := filepath.Join(root, "public")
-	err := filepath.WalkDir(public, func(p string, d fs.DirEntry, err error) error {
+	err = filepath.WalkDir(public, func(p string, d fs.DirEntry, err error) error {
 		if os.IsNotExist(err) {
 			return nil
 		}
 		if err != nil || d.IsDir() {
 			return err
 		}
-		if strings.HasSuffix(p, ".d.ts") { // not served in production (#348)
+		rel, err := filepath.Rel(public, p)
+		if err != nil {
+			return err
+		}
+		if strings.HasSuffix(p, ".d.ts") || // not served in production (#348)
+			isExternal(external, "/"+filepath.ToSlash(rel)) { // too big to carry (#346)
 			replace[p] = ""
 		} else if !strings.HasPrefix(d.Name(), ".") && !strings.HasPrefix(d.Name(), "_") {
 			kept++

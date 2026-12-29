@@ -413,6 +413,7 @@ pkg trilha, type Compression struct, MinSize int
 pkg trilha, type Config struct
 pkg trilha, type Config struct, Addr string
 pkg trilha, type Config struct, AllowedHosts []string
+pkg trilha, type Config struct, AssetBases map[string]string
 pkg trilha, type Config struct, Audit AuditSink
 pkg trilha, type Config struct, BasePath string
 pkg trilha, type Config struct, CORS CORS
@@ -1359,6 +1360,7 @@ pkg blob, type Ref struct, Size int64
 pkg blob, type Ref struct, Type string
 pkg blob, type S3 struct
 pkg blob, type S3 struct, Bucket string
+pkg blob, type S3 struct, CacheControl string
 pkg blob, type S3 struct, Endpoint string
 pkg blob, type S3 struct, HTTP *http.Client
 pkg blob, type S3 struct, Key string

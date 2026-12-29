@@ -363,6 +363,20 @@ func runAudit(p *project, vuln bool) []check {
 		add("warn", fmt.Sprintf(t("vendor unpinned"), f), t("vendor unpinned hint"))
 	}
 
+	if files, total, plain, err := embeddedFiles(p.Root); err != nil {
+		add("warn", "public/", err.Error())
+	} else {
+		if total > embeddedBudget {
+			var biggest []string
+			for _, f := range files[:min(10, len(files))] {
+				biggest = append(biggest, fmt.Sprintf("%6.1f MB  %s", float64(f.size)/(1<<20), f.name))
+			}
+			add("warn", fmt.Sprintf(t("assets budget"), total>>20), t("assets budget hint")+"\n"+strings.Join(biggest, "\n"))
+		}
+		if len(plain) > 0 {
+			add("warn", t("assets plain"), t("assets plain hint")+"\n"+strings.Join(plain, "\n"))
+		}
+	}
 	if files := devArtifacts(filepath.Join(p.Root, "public")); len(files) > 0 {
 		add("warn", t("dev artifacts"), t("dev artifacts hint")+"\n"+lastLines(strings.Join(files, "\n"), 10))
 	}

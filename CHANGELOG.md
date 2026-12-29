@@ -3,6 +3,23 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); semantic
 versioning. This file is written in English only.
 
+## 0.178.0 — 2026-12-29
+
+Heavy files out of the binary, with the same addresses (spec 204, #346).
+
+### Added
+
+- **A folder of `public/` with an empty `.external` file stays out of the binary.** `trilha build`
+  writes `public/assets.manifest.json` in its place, and `c.Asset`, `c.Assets` and `island.asset` go on
+  giving versioned addresses.
+- **`Config.AssetBases`** gives such a prefix, or any other, the address of a CDN in production. The
+  default policy lets data in from there; scripts, styles and WebAssembly always come from the app.
+- **`trilha assets push <dir|s3://bucket/prefix>`** sends what changed, with the media type and an
+  immutable cache; `--check` fails when the destination lacks something.
+- `trilha audit` warns when `public/` puts more than 50 MB in the binary, and about files over 4 MB
+  that go out uncompressed.
+- `blob.S3.CacheControl`.
+
 ## 0.177.0 — 2026-12-29
 
 A page says what its document has, and development files stay home (spec 203, #347, #348).

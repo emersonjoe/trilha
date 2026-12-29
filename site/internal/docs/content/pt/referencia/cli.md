@@ -584,6 +584,29 @@ fontes na máquina de alguém; não prova o que o empacotador fez lá. Para prov
 `trilha islands build` na CI e reprove se houver `git diff`. Instalar os pacotes é sempre com você.
 A receita está em [Um pacote do npm dentro de uma ilha](/pt/receitas/ilha-empacotada).
 
+## trilha assets push
+
+Uma pasta de `public/` com um arquivo `.external` vazio fica fora do binário. No lugar dela o
+`trilha build` grava `public/assets.manifest.json`, com a versão e o tamanho de cada arquivo, e a app
+dá os endereços sem ter os arquivos.
+
+```bash
+touch public/models/.external
+trilha assets push s3://my-bucket/game?region=sa-east-1   # manda o que mudou
+trilha assets push s3://my-bucket/game --check            # não manda nada; reprova se faltar algo
+trilha assets push /srv/cdn/game                          # uma pasta, para um servidor seu
+```
+
+As credenciais são `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` e `AWS_SESSION_TOKEN`. O
+`endpoint=https://…` no endereço aponta para outro serviço compatível com S3. O arquivo que saiu do
+projeto continua no destino: uma página ainda aberta pode pedi-lo. Uma CI sem os arquivos pesados
+constrói com o manifesto commitado. A receita está em [Arquivos grandes demais para o
+binário](/pt/receitas/recursos-pesados).
+
+O `trilha audit` avisa quando `public/` põe mais de 50 MB no binário, com os dez maiores arquivos, e
+quando um arquivo acima de 4 MB não tem [cópia comprimida](/pt/referencia/app#estaticos) ao
+lado.
+
 ## trilha migrate
 
 Lê um projeto Next.js e grava as duas coisas mecânicas de uma migração: a árvore de pastas do

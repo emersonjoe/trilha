@@ -23,7 +23,7 @@ import (
 	"github.com/emersonjoe/trilha/internal/scan"
 )
 
-const version = "0.177.0"
+const version = "0.178.0"
 
 // exeName gives a path the extension the system needs to execute it. `go build -o`
 // writes the literal name it is given, and on Windows exec.LookPath only accepts a
@@ -73,6 +73,8 @@ func main() {
 		err = cmdMigrate(os.Args[2:])
 	case "vendor":
 		err = cmdVendor(os.Args[2:])
+	case "assets":
+		err = cmdAssets(os.Args[2:])
 	case "islands":
 		err = cmdIslands(os.Args[2:])
 	case "mcp":

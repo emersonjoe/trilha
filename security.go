@@ -180,6 +180,7 @@ func (a *App) applySecurity(c *Ctx) {
 			h.Set("Reporting-Endpoints", `trilha="`+ReportPath+`"`)
 		}
 		h.Set("Content-Security-Policy", v)
+		a.allowAssetOrigins(h)
 	}
 	if c.isSecure() {
 		if v := pick(s.HSTS, defaultHSTS); v != "" {

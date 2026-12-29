@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/emersonjoe/trilha/h"
+	"github.com/emersonjoe/trilha/internal/assets"
 )
 
 // Env is the runtime environment.
@@ -148,6 +149,17 @@ type Config struct {
 	// worker does not inherit the policy of the page that started it: its own
 	// response decides, and without an entry here that is the default policy.
 	Workers map[string]WorkerPolicy
+	// AssetBases gives another origin to the files under a prefix: a bucket or
+	// a CDN for what is too big to travel in the binary.
+	//
+	//	AssetBases: map[string]string{"/models": "https://cdn.example.com/game"}
+	//
+	// In production Asset, Assets and island.asset answer
+	// https://cdn.example.com/game/models/hero.glb?v=… and the default policy
+	// lets the page load images, media, fonts and fetches from there. Scripts,
+	// styles and WebAssembly always come from the app. trilha dev serves
+	// everything itself. See trilha assets push.
+	AssetBases map[string]string
 	// StaticTypes adds media types to the ones the framework knows, by
 	// extension: {".vrm": "model/gltf-binary"}. The answer does not depend on
 	// the machine the binary runs on.
@@ -379,7 +391,9 @@ type App struct {
 	staticGzip  staticGzip // versioned static files, compressed once (compress.go)
 	siblings    sync.Map   // compressed file + version → whether it matches the original (compress.go)
 	moduleDeps  sync.Map   // module path + "?" + version → the paths it imports (importmap.go)
-	assetSets   sync.Map   // patterns → the addresses they match (assetset.go)
+	assetBases  []assetBase
+	manifest    assets.Manifest // files the binary does not carry (external.go)
+	assetSets   sync.Map        // patterns → the addresses they match (assetset.go)
 	assets      map[string]assetVersion
 	assetWarned map[string]bool
 }
@@ -431,6 +445,7 @@ func (a *App) applyConfig() {
 	cfg.CSRF = cfg.CSRF.names()
 	a.parseProxies()
 	a.parseMounts()
+	a.loadAssetBases()
 	a.parseUpstreams()
 	// A response without security headers has to be a decision someone can
 	// find later, so it is written down once, at boot.

@@ -112,6 +112,9 @@ func (a *App) staticNames() []string {
 	if a.cfg.Public != nil {
 		walk("/", a.cfg.Public)
 	}
+	for n := range a.manifest {
+		seen[n] = true
+	}
 	out := make([]string, 0, len(seen))
 	for n := range seen {
 		out = append(out, n)

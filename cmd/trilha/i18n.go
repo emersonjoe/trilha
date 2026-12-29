@@ -72,6 +72,7 @@ Usage:
   trilha migrate next <next-dir> [--out app]        skeleton of app/ and MIGRATION.md from a Next.js project
   trilha client <openapi.json|URL> [--check]       generate the Go client of an API that already exists
   trilha vendor [<pkg@version>] [--check] [--from URL]  pin a JavaScript module in public/vendor
+  trilha assets push <dir|s3://bucket/prefix> [--check]  send the .external folders of public/ to where a CDN reads
   trilha islands build [--check]                    compile islands/ into public/: tsc, or the build script of islands/package.json
   trilha version
   trilha <name> …                                   runs trilha-<name> from the PATH: trilha-spec (the protocol), trilha-runner
@@ -109,6 +110,7 @@ Uso:
   trilha migrate next <dir-do-next> [--out app]       esqueleto do app/ e MIGRATION.md a partir de um projeto Next.js
   trilha client <openapi.json|URL> [--check]          gera o cliente Go de uma API que já existe
   trilha vendor [<pkg@versão>] [--check] [--from URL]  fixa um módulo JavaScript em public/vendor
+  trilha assets push <pasta|s3://bucket/prefixo> [--check]  manda as pastas .external de public/ para onde uma CDN lê
   trilha islands build [--check]                    compila islands/ para public/: tsc, ou o script build do islands/package.json
   trilha version
   trilha <nome> …                                   roda trilha-<nome> do PATH: trilha-spec (o protocolo), trilha-runner
@@ -142,38 +144,53 @@ Idioma: TRILHA_LANG=en|pt (senão LC_ALL, LC_MESSAGES, LANG).
 	"fix openapi":       {"run trilha openapi", "rode trilha openapi"},
 
 	// i18n
-	"i18n usage":        {"usage: trilha i18n extract [--write] | trilha i18n missing <locale>", "uso: trilha i18n extract [--write] | trilha i18n missing <locale>"},
-	"i18n extracted":    {"✓ %d keys used, %d added to %s\n", "✓ %d chaves usadas, %d acrescentadas em %s\n"},
-	"i18n missing":      {"%d key(s) missing from %s", "%d chave(s) faltando em %s"},
-	"i18n complete":     {"✓ %s has every one of the %d keys the code uses\n", "✓ %s tem todas as %d chaves que o código usa\n"},
-	"i18n keys missing": {"%d key(s) used in the code and not defined here: %s", "%d chave(s) usadas no código e não definidas aqui: %s"},
-	"warning prefix":    {"warning: ", "aviso: "},
-	"fix i18n":          {"run trilha i18n extract --write and write the messages", "rode trilha i18n extract --write e escreva as mensagens"},
-	"fix i18n locale":   {"run trilha i18n missing %s for the whole list; until it is translated the fallback answers", "rode trilha i18n missing %s para a lista inteira; até traduzir, o fallback responde"},
-	"unknown command":   {"unknown command: %s\n\n%s", "comando desconhecido: %s\n\n%s"},
-	"error:":            {"error:", "erro:"},
-	"no app dir":        {"app/ directory not found: run at the project root (or use `trilha new`)", "pasta app/ não encontrada: rode na raiz do projeto (ou use `trilha new`)"},
-	"no go.mod":         {"go.mod not found above %s", "go.mod não encontrado acima de %s"},
-	"no module line":    {"%s: `module` line not found", "%s: linha `module` não encontrada"},
-	"gen done":          {"✓ %s (%d routes)\n", "✓ %s (%d rotas)\n"},
-	"islands done":      {"✓ %s (%d islands)\n", "✓ %s (%d ilhas)\n"},
-	"flag vendor check": {"re-hash what is in public/vendor against vendor.lock", "confere o hash do que está em public/vendor com o vendor.lock"},
-	"flag vendor from":  {"base URL to download from (default https://esm.sh)", "URL base de onde baixar (padrão https://esm.sh)"},
-	"vendor done":       {"✓ %s@%s → %s (%d bytes)\n", "✓ %s@%s → %s (%d bytes)\n"},
-	"vendor hint":       {"import it from the island: import x from \"/vendor/<name>.js\"", "importe da ilha: import x from \"/vendor/<nome>.js\""},
-	"vendor ok":         {"✓ %d vendored modules match vendor.lock\n", "✓ %d módulos fixados batem com o vendor.lock\n"},
-	"vendor scheme":     {"vendor downloads over http or https, not %q", "vendor baixa por http ou https, não %q"},
-	"vendor http":       {"HTTP %d from %s", "HTTP %d de %s"},
-	"vendor too big":    {"the module is over %d bytes", "o módulo passa de %d bytes"},
-	"vendor missing":    {"%s is in vendor.lock (%s) but not on disk", "%s está no vendor.lock (%s) mas não em disco"},
-	"vendor changed":    {"%s changed since it was pinned (%s@%s)", "%s mudou desde que foi fixado (%s@%s)"},
-	"vendor unpinned":   {"%s is not in vendor.lock", "%s não está no vendor.lock"},
-	"vendor lock line":  {"%s:%d: expected: name version sha256 file url", "%s:%d: esperado: nome versão sha256 arquivo url"},
-	"MODULE":            {"MODULE", "MÓDULO"},
-	"VERSION":           {"VERSION", "VERSÃO"},
-	"FILE":              {"FILE", "ARQUIVO"},
-	"unknown flag":      {"unknown flag %q; usage: %s", "bandeira desconhecida %q; uso: %s"},
-	"bad package name":  {"%q is not a valid package name", "%q não é um nome de pacote válido"},
+	"i18n usage":           {"usage: trilha i18n extract [--write] | trilha i18n missing <locale>", "uso: trilha i18n extract [--write] | trilha i18n missing <locale>"},
+	"i18n extracted":       {"✓ %d keys used, %d added to %s\n", "✓ %d chaves usadas, %d acrescentadas em %s\n"},
+	"i18n missing":         {"%d key(s) missing from %s", "%d chave(s) faltando em %s"},
+	"i18n complete":        {"✓ %s has every one of the %d keys the code uses\n", "✓ %s tem todas as %d chaves que o código usa\n"},
+	"i18n keys missing":    {"%d key(s) used in the code and not defined here: %s", "%d chave(s) usadas no código e não definidas aqui: %s"},
+	"warning prefix":       {"warning: ", "aviso: "},
+	"fix i18n":             {"run trilha i18n extract --write and write the messages", "rode trilha i18n extract --write e escreva as mensagens"},
+	"fix i18n locale":      {"run trilha i18n missing %s for the whole list; until it is translated the fallback answers", "rode trilha i18n missing %s para a lista inteira; até traduzir, o fallback responde"},
+	"unknown command":      {"unknown command: %s\n\n%s", "comando desconhecido: %s\n\n%s"},
+	"error:":               {"error:", "erro:"},
+	"no app dir":           {"app/ directory not found: run at the project root (or use `trilha new`)", "pasta app/ não encontrada: rode na raiz do projeto (ou use `trilha new`)"},
+	"no go.mod":            {"go.mod not found above %s", "go.mod não encontrado acima de %s"},
+	"no module line":       {"%s: `module` line not found", "%s: linha `module` não encontrada"},
+	"gen done":             {"✓ %s (%d routes)\n", "✓ %s (%d rotas)\n"},
+	"islands done":         {"✓ %s (%d islands)\n", "✓ %s (%d ilhas)\n"},
+	"assets usage":         {"usage: trilha assets push <dir|s3://bucket/prefix[?region=…&endpoint=…]> [--check]", "uso: trilha assets push <pasta|s3://bucket/prefixo[?region=…&endpoint=…]> [--check]"},
+	"flag assets check":    {"compare the destination with the files here and send nothing", "compara o destino com os arquivos daqui e não manda nada"},
+	"assets root external": {"public/.external would leave the whole site out of the binary: mark a folder inside public/", "public/.external deixaria o site inteiro fora do binário: marque uma pasta dentro de public/"},
+	"assets bad dest":      {"%q is not a folder nor s3://bucket/prefix", "%q não é uma pasta nem s3://bucket/prefixo"},
+	"assets no keys":       {"s3:// needs AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY in the environment", "s3:// precisa de AWS_ACCESS_KEY_ID e AWS_SECRET_ACCESS_KEY no ambiente"},
+	"assets none":          {"no folder of public/ has an .external file: there is nothing to send", "nenhuma pasta de public/ tem um arquivo .external: não há o que mandar"},
+	"assets missing":       {"%s is not there", "%s não está lá"},
+	"assets old":           {"%s is there in another version", "%s está lá em outra versão"},
+	"assets check failed":  {"the destination lacks %d file(s): run trilha assets push before publishing the app", "faltam %d arquivo(s) no destino: rode trilha assets push antes de publicar a app"},
+	"assets check ok":      {"✓ %d files are there, current\n", "✓ %d arquivos estão lá, atuais\n"},
+	"assets pushed":        {"✓ %d sent, %d already there\n", "✓ %d enviados, %d já estavam lá\n"},
+	"assets budget":        {"public/ puts %d MB in the binary", "public/ põe %d MB no binário"},
+	"assets budget hint":   {"leave a folder out with an empty .external file and serve it from a CDN or a mount; the biggest:", "deixe uma pasta de fora com um arquivo .external vazio e sirva de uma CDN ou de um mount; os maiores:"},
+	"assets plain":         {"files over 4 MB go out uncompressed", "arquivos acima de 4 MB saem sem compressão"},
+	"assets plain hint":    {"leave a compressed copy beside each one: gzip -9 -k FILE, or brotli -k FILE", "deixe uma cópia comprimida ao lado de cada um: gzip -9 -k ARQUIVO, ou brotli -k ARQUIVO"},
+	"flag vendor check":    {"re-hash what is in public/vendor against vendor.lock", "confere o hash do que está em public/vendor com o vendor.lock"},
+	"flag vendor from":     {"base URL to download from (default https://esm.sh)", "URL base de onde baixar (padrão https://esm.sh)"},
+	"vendor done":          {"✓ %s@%s → %s (%d bytes)\n", "✓ %s@%s → %s (%d bytes)\n"},
+	"vendor hint":          {"import it from the island: import x from \"/vendor/<name>.js\"", "importe da ilha: import x from \"/vendor/<nome>.js\""},
+	"vendor ok":            {"✓ %d vendored modules match vendor.lock\n", "✓ %d módulos fixados batem com o vendor.lock\n"},
+	"vendor scheme":        {"vendor downloads over http or https, not %q", "vendor baixa por http ou https, não %q"},
+	"vendor http":          {"HTTP %d from %s", "HTTP %d de %s"},
+	"vendor too big":       {"the module is over %d bytes", "o módulo passa de %d bytes"},
+	"vendor missing":       {"%s is in vendor.lock (%s) but not on disk", "%s está no vendor.lock (%s) mas não em disco"},
+	"vendor changed":       {"%s changed since it was pinned (%s@%s)", "%s mudou desde que foi fixado (%s@%s)"},
+	"vendor unpinned":      {"%s is not in vendor.lock", "%s não está no vendor.lock"},
+	"vendor lock line":     {"%s:%d: expected: name version sha256 file url", "%s:%d: esperado: nome versão sha256 arquivo url"},
+	"MODULE":               {"MODULE", "MÓDULO"},
+	"VERSION":              {"VERSION", "VERSÃO"},
+	"FILE":                 {"FILE", "ARQUIVO"},
+	"unknown flag":         {"unknown flag %q; usage: %s", "bandeira desconhecida %q; uso: %s"},
+	"bad package name":     {"%q is not a valid package name", "%q não é um nome de pacote válido"},
 	"embedded no binary": {
 		"this app is package %[1]s, not package main: there is no binary to run here.\nThe host binary runs it: mux.Handle(\"/\", %[1]s.NewApp().Handler())",
 		"este app é o pacote %[1]s, não package main: não há binário para rodar aqui.\nQuem roda é o binário hospedeiro: mux.Handle(\"/\", %[1]s.NewApp().Handler())",

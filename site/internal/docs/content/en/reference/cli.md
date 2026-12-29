@@ -589,6 +589,28 @@ these sources on somebody's machine; it does not prove what the bundler did ther
 run `npm ci` and `trilha islands build` in the CI and fail on a `git diff`. Installing the packages
 is always yours to do. The recipe is in [An npm package inside an island](/cookbook/bundled-island).
 
+## trilha assets push
+
+A folder of `public/` with an empty `.external` file stays out of the binary. `trilha build` writes
+in its place `public/assets.manifest.json`, with the version and the size of each file, so the app
+gives out the addresses without having the files.
+
+```bash
+touch public/models/.external
+trilha assets push s3://my-bucket/game?region=sa-east-1   # sends what changed
+trilha assets push s3://my-bucket/game --check            # sends nothing; fails if something is missing
+trilha assets push /srv/cdn/game                          # a folder, for a server of your own
+```
+
+The credentials are `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN`.
+`endpoint=https://…` in the address points at another S3-compatible service. Files that left the
+project stay in the destination: a page still open may ask for them. A CI without the heavy files
+builds with the manifest that is committed. The recipe is in [Files too big for the
+binary](/cookbook/heavy-assets).
+
+`trilha audit` warns when `public/` puts more than 50 MB in the binary, with the ten biggest files,
+and about a file over 4 MB with no [compressed copy](/reference/app#static-files) beside it.
+
 ## trilha migrate
 
 Reads a Next.js project and writes the two things that are mechanical about a migration: the

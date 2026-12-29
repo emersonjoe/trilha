@@ -52,6 +52,9 @@ func cmdBuild(args []string) error {
 		return err
 	}
 	start := time.Now()
+	if _, err := writeManifest(p.Root); err != nil {
+		return err
+	}
 	goArgs := []string{"build", "-trimpath", "-ldflags=-s -w", "-o", *out}
 	overlay, err := binaryOverlay(p.Root)
 	if err != nil {

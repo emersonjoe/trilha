@@ -26,6 +26,7 @@ type Config struct {
 	StaticCacheControl string // Cache-Control dos estáticos em prod ("public, max-age=3600")
 	ImportMap    map[string]string // imports nus das ilhas: {"three": "/vendor/three.js"}
 	Compression  Compression  // gzip das respostas de texto (valor zero = ligado)
+	AssetBases   map[string]string // outra origem por prefixo, em produção: {"/models": "https://cdn.example.com/game"}
 	StaticTypes  map[string]string // tipos por extensão: {".vrm": "model/gltf-binary"}
 	StaticHeaders func(name string, hdr http.Header) // cabeçalhos por arquivo estático
 	LogRequest   func(c *Ctx, status int, dur time.Duration) bool // nil loga todas
