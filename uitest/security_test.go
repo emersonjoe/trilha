@@ -1,8 +1,13 @@
 package uitest_test
 
 import (
+	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
 	"os/exec"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/emersonjoe/trilha/uitest"
@@ -140,12 +145,49 @@ func TestUIWebSocketUnderTheDefaultPolicy(t *testing.T) {
 	})
 }
 
+// counter stands between the browser and the app and writes down what is asked.
+// Resource Timing does not answer that: WebKit writes a line for the preload
+// and another for who used it, both with the size of the one download.
+type counter struct {
+	*httptest.Server
+	mu   sync.Mutex
+	uris []string
+}
+
+func countRequests(app string) *counter {
+	u, _ := url.Parse(app)
+	c := &counter{}
+	proxy := httputil.NewSingleHostReverseProxy(&url.URL{Scheme: u.Scheme, Host: u.Host})
+	c.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c.mu.Lock()
+		c.uris = append(c.uris, r.RequestURI)
+		c.mu.Unlock()
+		proxy.ServeHTTP(w, r)
+	}))
+	return c
+}
+
+func (c *counter) asked(part string) []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var out []string
+	for _, u := range c.uris {
+		if strings.Contains(u, part) {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
 // An island bundled from npm: the page fetches every piece with the version of
 // its content, the one behind import() only when somebody asks, and all of it
 // passes the default policy (#338). An engine without WebGL has to say so.
 func TestUIBundledIslandLoadsItsPieces(t *testing.T) {
 	uitest.RequireBrowsers(t)
 	uitest.RunWith(t, "../examples/ilha-empacotada", uitest.Config{Env: env}, func(s *uitest.Session) {
+		front := countRequests(s.BaseURL)
+		defer front.Close()
+		s.BaseURL = front.URL
 		s.Navigate("/")
 		s.WaitJS("the island mounted", `!document.querySelector("[data-estado]").textContent.includes("JavaScript")`)
 		const pieces = `performance.getEntriesByType("resource").map((e) => e.name).filter((n) => n.includes("/islands/"))`
@@ -157,22 +199,9 @@ func TestUIBundledIslandLoadsItsPieces(t *testing.T) {
 			s.WantText("[data-estado]", "Com luz.")
 			s.WaitJS("the light came on demand", pieces+`.some((n) => n.includes("/luz-"))`)
 			s.WaitJS("the model arrived", `document.querySelector("[data-trilha-island]").dataset.modelo === "pronto"`)
-			// An engine may write a line for the preload and another for who used
-			// it: what counts is that only one of them came over the network.
-			var models []string
-			s.Eval(`performance.getEntriesByType("resource").filter((e) => e.name.includes("/modelos/")).map((e) => (e.transferSize > 0 ? "network " : "cache ") + e.initiatorType + " " + e.name)`, &models)
 			for _, ext := range []string{"gltf", "bin", "png"} {
-				n := 0
-				for _, m := range models {
-					if strings.HasPrefix(m, "network ") && strings.Contains(m, "."+ext) {
-						n++
-					}
-					if !strings.Contains(m, "?v=") {
-						n = -1 << 10
-					}
-				}
-				if n != 1 {
-					s.Fail(uitest.Failure{Step: "the model and what it refers to have a version and came once", Want: "one ." + ext + " from the network, and ?v= in all", Got: strings.Join(models, "\n"),
+				if got := front.asked("." + ext); len(got) != 1 || !strings.Contains(got[0], "?v=") {
+					s.Fail(uitest.Failure{Step: "the model and what it refers to have a version and came once", Want: "one request for the ." + ext + ", with ?v=", Got: strings.Join(got, "\n"),
 						Fix: "the loader has to ask for the addresses of island.asset and island.assetURL"})
 				}
 			}
