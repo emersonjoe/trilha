@@ -118,6 +118,10 @@ O [`c.Preload`](/pt/referencia/ctx#o-que-desce-primeiro) começa a baixar o mode
 
 ## O que vigiar
 
+- **O código fora de `islands/`.** Com o projeto node em outro lugar, o script pode ser
+  `npm --prefix ../client run build`. Cite o que ele lê, a partir de `islands/`, em
+  `"trilha": { "sources": ["../client/src", "../client/package-lock.json"] }`, ou uma mudança lá não
+  deixaria o pacote velho. Um script que sai de `islands/` sem isso é recusado.
 - **O tamanho.** Só o three.js dá uns 125 KB comprimidos. Ponha `"trilha": { "maxGzipKB": 200 }` no
   `islands/package.json`, e o `trilha check` reprova a ilha que passar disso.
 - **Pode não haver WebGL.** Pegue o erro do `new WebGLRenderer`, diga isso na página e esconda o

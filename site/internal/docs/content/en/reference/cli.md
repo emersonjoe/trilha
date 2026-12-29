@@ -585,6 +585,10 @@ script writes ES modules to the folder in the `TRILHA_OUT` variable, and that fo
 | `trilha build` | runs `build` only when the check would fail |
 | `trilha dev` | builds if it is out of date, then runs `watch`; without that script, `build` at every change |
 
+The bundle is old when something in `islands/` changes. If the script reads anything outside it, name
+those files and folders in `trilha.sources`, relative to `islands/`; a script with `..` and without
+`sources` is an error, and `"sources": []` says that what is out there does not decide the bundle.
+
 Commit `public/islands/` and `islands/bundle.lock`. The lock says the bundle is the one made from
 these sources on somebody's machine; it does not prove what the bundler did there. To prove it,
 run `npm ci` and `trilha islands build` in the CI and fail on a `git diff`. Installing the packages

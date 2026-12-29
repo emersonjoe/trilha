@@ -49,7 +49,12 @@ type bundle struct {
 		// MaxGzipKB is the budget of one island: its module and what it
 		// imports statically, compressed. 0 is no budget.
 		MaxGzipKB int `json:"maxGzipKB"`
+		// Sources names what the build reads outside islands/, relative to
+		// it: files or folders.
+		Sources []string `json:"sources"`
 	} `json:"trilha"`
+	Dependencies    map[string]string `json:"dependencies"`
+	DevDependencies map[string]string `json:"devDependencies"`
 }
 
 // findBundle reads the manifest; nil when the project bundles no island.
@@ -86,7 +91,7 @@ func (b *bundle) command(ctx context.Context, script, out string) (*exec.Cmd, er
 	if err != nil {
 		return nil, fmt.Errorf(t("bundle no manager"), manager)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "node_modules")); err != nil {
+	if _, err := os.Stat(filepath.Join(dir, "node_modules")); err != nil && len(b.Dependencies)+len(b.DevDependencies) > 0 {
 		return nil, fmt.Errorf(t("bundle no modules"), manager)
 	}
 	cmd := exec.CommandContext(ctx, bin, "run", script)
@@ -168,13 +173,37 @@ func (b *bundle) owns(dst string) error {
 	return fmt.Errorf(t("bundle not ours"), bundleDir, bundleLock)
 }
 
-// sources is one hash of everything in islands/ that decides the bundle.
+// leavesIslands finds a path out of islands/ in the build script.
+var leavesIslands = regexp.MustCompile(`(?:^|[\s"'=:;&|(])(?:\./)*\.\.(?:[/\\\s"';&|)]|$)`)
+
+// sources is one hash of everything that decides the bundle: islands/, and
+// what trilha.sources names outside it.
 func (b *bundle) sources() (string, error) {
 	files, err := hashTree(filepath.Join(b.root, islandsSrc))
 	if err != nil {
 		return "", err
 	}
 	delete(files, path.Base(bundleLock))
+	if b.Trilha.Sources == nil && leavesIslands.MatchString(b.Scripts.Build) {
+		// The lock would go on matching while the code out there changes.
+		return "", errors.New(t("bundle leaves islands"))
+	}
+	for _, src := range b.Trilha.Sources {
+		p := filepath.Join(b.root, islandsSrc, filepath.FromSlash(src))
+		if rel, err := filepath.Rel(p, filepath.Join(b.root, filepath.FromSlash(bundleDir))); err != nil || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))) {
+			return "", fmt.Errorf(t("bundle source holds output"), src, bundleDir)
+		}
+		more, err := hashTree(p)
+		if errors.Is(err, fs.ErrNotExist) {
+			return "", fmt.Errorf(t("bundle source missing"), src)
+		}
+		if err != nil {
+			return "", err
+		}
+		for name, sum := range more {
+			files[path.Join(src, name)] = sum
+		}
+	}
 	h := sha256.New()
 	for _, name := range sortedNames(files) {
 		fmt.Fprintf(h, "%s %s\n", files[name], name)

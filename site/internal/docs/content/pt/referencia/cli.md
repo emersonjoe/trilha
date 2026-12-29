@@ -580,6 +580,10 @@ script grava módulos ES na pasta da variável `TRILHA_OUT`, e essa pasta vira o
 | `trilha build` | roda o `build` só quando a conferência reprovaria |
 | `trilha dev` | constrói se estiver velho e depois roda o `watch`; sem esse script, o `build` a cada mudança |
 
+O pacote está velho quando algo em `islands/` muda. Se o script lê alguma coisa fora dela, cite esses
+arquivos e pastas em `trilha.sources`, a partir de `islands/`; um script com `..` e sem `sources` é um
+erro, e `"sources": []` diz que o que está lá fora não decide o pacote.
+
 Commite o `public/islands/` e o `islands/bundle.lock`. O lock diz que o pacote é o que saiu dessas
 fontes na máquina de alguém; não prova o que o empacotador fez lá. Para provar, rode `npm ci` e
 `trilha islands build` na CI e reprove se houver `git diff`. Instalar os pacotes é sempre com você.

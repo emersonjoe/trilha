@@ -3,6 +3,20 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); semantic
 versioning. This file is written in English only.
 
+## 0.181.0 — 2026-12-29
+
+### Added
+
+- **`trilha.sources`** in `islands/package.json` names the files and folders outside `islands/` that the
+  bundle comes from, so a change there makes it old (#338).
+
+### Fixed
+
+- A build script that leaves `islands/` without naming its sources is an error: `trilha check` passed and
+  `trilha build` shipped the old bundle, in silence.
+- `trilha islands build` asks for `islands/node_modules` only when `package.json` declares a dependency:
+  with none, `npm install` does not make the folder.
+
 ## 0.180.0 — 2026-12-29
 
 What the first game on `room` asked for (#340).

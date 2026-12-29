@@ -118,6 +118,10 @@ new GLTFLoader(manager).load(island.asset("/modelos/piramide.gltf"), (gltf) => s
 
 ## What to watch
 
+- **Code outside `islands/`.** With the node project somewhere else, the script may be
+  `npm --prefix ../client run build`. Name what it reads, from `islands/`, in
+  `"trilha": { "sources": ["../client/src", "../client/package-lock.json"] }`, or a change there would
+  not make the bundle old. A script that leaves `islands/` without it is refused.
 - **The size.** three.js alone is about 125 KB compressed. Put `"trilha": { "maxGzipKB": 200 }` in
   `islands/package.json`, and `trilha check` fails when an island passes it.
 - **WebGL may be missing.** Catch the error of `new WebGLRenderer`, say it in the page and hide the

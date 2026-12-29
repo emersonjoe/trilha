@@ -176,13 +176,6 @@ func TestBundleFailsWithoutTouchingWhatWorks(t *testing.T) {
 		t.Errorf("it would have deleted somebody's folder: %v", err)
 	}
 	read(t, filepath.Join(other.root, "public/islands/meu.js"))
-
-	if err := os.RemoveAll(filepath.Join(b.root, "islands/node_modules")); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := b.build(context.Background(), io.Discard); err == nil || !strings.Contains(err.Error(), "npm install") {
-		t.Errorf("no node_modules: %v", err)
-	}
 }
 
 // The budget is what the browser downloads before the island mounts: the
@@ -294,5 +287,71 @@ func TestBundleWatchEndsWithDev(t *testing.T) {
 	time.Sleep(150 * time.Millisecond)
 	if now := beat(); now != was {
 		t.Fatalf("the watcher outlived trilha dev: %d → %d bytes", was, now)
+	}
+}
+
+// A project whose client code lives outside islands/ — the node project at the
+// root of the repository, the app in web/ — names it, and a change there makes
+// the bundle old like any other (#338, found by the first game bundled).
+func TestBundleSourcesOutsideIslands(t *testing.T) {
+	t.Setenv("TRILHA_LANG", "en")
+	fakeNPM(t)
+	b := bundleProject(t, `{"scripts":{"build":"npm --prefix ../client run build"},"trilha":{"sources":["../client/src","../client/vite.config.ts"]}}`,
+		map[string]string{"islands/src/jogo.ts": "1", "client/src/a.ts": "1", "client/src/node_modules/x.js": "1", "client/vite.config.ts": "1", "client/README": "1"})
+	if _, err := b.build(context.Background(), io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	wantProblems(t, b)
+	put(t, b, "client/README", "2")
+	put(t, b, "client/src/node_modules/x.js", "2")
+	wantProblems(t, b)
+	for _, name := range []string{"client/src/a.ts", "client/vite.config.ts"} {
+		put(t, b, name, "2")
+		wantProblems(t, b, "trilha.sources")
+		put(t, b, name, "1")
+		wantProblems(t, b)
+	}
+
+	for want, trilha := range map[string]string{
+		"does not exist": `{"sources":["../client/nada"]}`,
+		"holds the":      `{"sources":[".."]}`,
+		"leaves islands": `{}`,
+	} {
+		put(t, b, "islands/package.json", `{"scripts":{"build":"npm --prefix ../client run build"},"trilha":`+trilha+`}`)
+		bad, err := findBundle(b.root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := bad.check(); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("check with %s: %v, want %q", trilha, err, want)
+		}
+		if _, err := bad.build(context.Background(), io.Discard); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("build with %s: %v, want %q", trilha, err, want)
+		}
+	}
+	// A dot inside a name, or a glob, is not a way out.
+	for _, script := range []string{"vite build", "node a..b.mjs", "node ./x.mjs --to=dist...", "esbuild src/*.ts"} {
+		if leavesIslands.MatchString(script) {
+			t.Errorf("%q does not leave islands/", script)
+		}
+	}
+}
+
+// npm install makes no node_modules when there is nothing to install, so
+// asking for the folder would be asking for the impossible.
+func TestBundleWithoutDependenciesNeedsNoModules(t *testing.T) {
+	t.Setenv("TRILHA_LANG", "en")
+	fakeNPM(t)
+	b := bundleProject(t, buildOnly, map[string]string{"islands/src/jogo.ts": "1"})
+	if err := os.RemoveAll(filepath.Join(b.root, "islands/node_modules")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.build(context.Background(), io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	put(t, b, "islands/package.json", `{"scripts":{"build":"x"},"devDependencies":{"vite":"8"}}`)
+	b, _ = findBundle(b.root)
+	if _, err := b.build(context.Background(), io.Discard); err == nil || !strings.Contains(err.Error(), "npm install inside islands/") {
+		t.Fatalf("with a dependency: %v", err)
 	}
 }
