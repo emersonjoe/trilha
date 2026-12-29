@@ -8,6 +8,7 @@ import (
 	"hash"
 	"hash/fnv"
 	"io"
+	"strings"
 )
 
 // ManifestFile is the manifest, inside public/.
@@ -41,6 +42,17 @@ func VersionOf(r io.Reader) (string, error) {
 		return "", err
 	}
 	return Version(h), nil
+}
+
+// ByName says whether somebody asks for a file by its name: not what is only
+// for the editor or the app, nor the compressed copy of a file that exists.
+func ByName(urlPath string, exists func(string) bool) bool {
+	for _, ext := range []string{".gz", ".br"} {
+		if original, ok := strings.CutSuffix(urlPath, ext); ok && exists(original) {
+			return false
+		}
+	}
+	return !strings.HasSuffix(urlPath, ".d.ts") && urlPath != "/"+ManifestFile
 }
 
 // Types is the media type of each extension the framework knows.

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/emersonjoe/trilha/h"
+	"github.com/emersonjoe/trilha/internal/assets"
 )
 
 // An import map versions the modules an island imports and nothing else: a
@@ -86,7 +87,7 @@ func copyMap(m map[string]string) map[string]string {
 	return out
 }
 
-// staticNames lists the URL path of every static file, hidden ones aside.
+// staticNames lists the URL path of the static files somebody asks for by name.
 func (a *App) staticNames() []string {
 	seen := map[string]bool{}
 	walk := func(prefix string, fsys fs.FS) {
@@ -117,7 +118,9 @@ func (a *App) staticNames() []string {
 	}
 	out := make([]string, 0, len(seen))
 	for n := range seen {
-		out = append(out, n)
+		if assets.ByName(n, func(o string) bool { return seen[o] }) {
+			out = append(out, n)
+		}
 	}
 	sort.Strings(out)
 	return out

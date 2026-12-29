@@ -3,6 +3,13 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); semantic
 versioning. This file is written in English only.
 
+## 0.179.1 — 2026-12-29
+
+### Fixed
+
+- `c.Assets`, `c.IslandAssets` and the types of `island.asset` no longer list the `.gz` and `.br` copies
+  that stand for another file, `.d.ts` files, nor the manifest of the files left out of the binary.
+
 ## 0.179.0 — 2026-12-29
 
 One Go package on the server and in the browser (spec 205, #342).

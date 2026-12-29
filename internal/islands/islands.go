@@ -22,6 +22,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/emersonjoe/trilha/internal/assets"
 )
 
 // Prop is one field of a props struct, named the way encoding/json names it.
@@ -379,6 +381,10 @@ func (s *scanner) assets(children []ast.Expr) []string {
 func (s *scanner) assetTypes(pattern string) []string {
 	public := filepath.Join(filepath.Dir(s.root), "public")
 	re := globRegexp(pattern)
+	exists := func(name string) bool {
+		_, err := os.Stat(filepath.Join(public, filepath.FromSlash(name)))
+		return err == nil
+	}
 	var out []string
 	_ = filepath.WalkDir(public, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -391,7 +397,7 @@ func (s *scanner) assetTypes(pattern string) []string {
 			return nil
 		}
 		rel, _ := filepath.Rel(public, p)
-		if name := "/" + filepath.ToSlash(rel); !d.IsDir() && re.MatchString(name) {
+		if name := "/" + filepath.ToSlash(rel); !d.IsDir() && assets.ByName(name, exists) && re.MatchString(name) {
 			out = append(out, strconv.Quote(name))
 		}
 		return nil

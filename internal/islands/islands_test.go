@@ -280,6 +280,7 @@ func Page(c *trilha.Ctx) (h.Node, error) {
 		c.Island("/open.js", nil, c.IslandAssets(folders...)), c.Island("/none.js", nil)), nil
 }`,
 		"public/models/hero.glb": "", "public/models/skins/red.png": "", "public/models/.hidden": "", "public/other.txt": "",
+		"public/models/hero.glb.gz": "", "public/models/hero.glb.br": "", "public/models/hero.d.ts": "",
 	} {
 		p := filepath.Join(root, name)
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {

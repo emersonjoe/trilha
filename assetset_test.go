@@ -43,6 +43,10 @@ func TestIslandAssets(t *testing.T) {
 				"models/.DS_Store":     {Data: []byte("x")},
 				"models/skins/red.png": {Data: []byte(texture)},
 				"private.txt":          {Data: []byte("not asked for")},
+				// Nobody asks for these by name: they stand for hero.bin, or
+				// are for the editor.
+				"models/hero.bin.gz": {Data: []byte("z")}, "models/hero.bin.br": {Data: []byte("z")}, "models/hero.d.ts": {Data: []byte("t")},
+				"models/all.tar.gz": {Data: []byte("a download, and no copy")},
 			},
 			Mounts: map[string]fs.FS{"/audio": fstest.MapFS{"hit.ogg": {Data: []byte("ogg")}, "ui/click.ogg": {Data: []byte("ogg2")}}},
 		})
@@ -61,7 +65,7 @@ func TestIslandAssets(t *testing.T) {
 		return set, a
 	}
 	set, a := build("red")
-	for _, p := range []string{"/models/hero.gltf", "/models/hero.bin", "/models/skins/red.png", "/audio/hit.ogg"} {
+	for _, p := range []string{"/models/hero.gltf", "/models/hero.bin", "/models/all.tar.gz", "/models/skins/red.png", "/audio/hit.ogg"} {
 		if !strings.HasPrefix(set[p], "/app"+p+"?v=") {
 			t.Errorf("%s → %q", p, set[p])
 			continue
@@ -70,7 +74,7 @@ func TestIslandAssets(t *testing.T) {
 			t.Errorf("%s: Cache-Control %q", set[p], cc)
 		}
 	}
-	if len(set) != 4 {
+	if len(set) != 5 {
 		t.Errorf("the page tells more than it was asked to: %v", set)
 	}
 	if again, _ := build("RED"); again["/models/skins/red.png"] == set["/models/skins/red.png"] ||
