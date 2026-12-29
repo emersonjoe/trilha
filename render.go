@@ -50,10 +50,8 @@ func (a *App) renderPage(c *Ctx, r *Route) error {
 		return nil
 	}
 	if c.Fragment() == "" {
-		for _, l := range r.Layouts {
-			if node, err = l(c, node); err != nil {
-				return err
-			}
+		if node, err = c.applyLayouts(r.Layouts, node); err != nil {
+			return err
 		}
 	}
 	code := c.status
@@ -72,11 +70,9 @@ func (a *App) renderPage(c *Ctx, r *Route) error {
 //	}
 func (c *Ctx) Render(code int, node h.Node) error {
 	if c.route != nil && c.Fragment() == "" {
-		for _, l := range c.route.Layouts {
-			var err error
-			if node, err = l(c, node); err != nil {
-				return err
-			}
+		var err error
+		if node, err = c.applyLayouts(c.route.Layouts, node); err != nil {
+			return err
 		}
 	}
 	return c.app.writeHTML(c, code, node)
@@ -135,6 +131,9 @@ func (a *App) writeHTML(c *Ctx, code int, node h.Node) error {
 			head = docOpen
 		} else {
 			head, tail = shellOpen, shellClose
+			if c.bare {
+				head = c.bareShell()
+			}
 		}
 	}
 	tags := c.headTags()
@@ -142,11 +141,17 @@ func (a *App) writeHTML(c *Ctx, code int, node h.Node) error {
 		c.w.Header().Add("Link", p.link())
 	}
 	dev := a.cfg.Env == Dev && a.cfg.DevReload != Off
-	if tags != "" || dev {
+	if tags != "" || dev || c.ownsDocument() {
 		// Injection looks for </head> and </body> in the whole document, so
 		// it needs it in one piece; only these responses pay the copy.
 		doc := make([]byte, 0, len(head)+len(out)+len(tail))
 		doc = append(append(append(doc, head...), out...), tail...)
+		if c.ownsDocument() {
+			var err error
+			if doc, err = c.injectDocument(doc); err != nil {
+				return fmt.Errorf("render head: %w", err)
+			}
+		}
 		doc = injectHead(doc, tags)
 		if dev {
 			doc = injectDevScript(doc, c.Nonce())
@@ -233,6 +238,7 @@ func (a *App) handleError(c *Ctx, err error) {
 }
 
 func (a *App) renderNotFound(c *Ctx) {
+	c.dropDocument()
 	c.status = http.StatusNotFound
 	if a.notFound != nil {
 		node, err := a.notFound(c)
@@ -261,6 +267,7 @@ func (a *App) renderNotFound(c *Ctx) {
 // error.go and for an error.go that itself fails.
 func (a *App) renderErrorPage(c *Ctx, cause error, code int) {
 	c.status = code
+	c.dropDocument()
 	if a.errorPage != nil {
 		node, err := a.errorPage(c, cause)
 		if err == nil && node == nil {

@@ -48,7 +48,12 @@ type Ctx struct {
 	fragment     string
 	fragParsed   bool
 	islandLoader bool
-	islandSrcs   []string  // the modules c.Island mounted, for the import map
+	islandSrcs   []string   // the modules c.Island mounted, for the import map
+	head         []headItem // Head, Stylesheet, Meta, Canonical (head.go)
+	bodyClass    []string
+	bodyAttrs    [][2]string
+	bare         bool
+	layoutDepth  int       // which layout is running; 0 is the page
 	islandEager  []string  // the ones without IslandLazy, for modulepreload
 	preloads     []preload // Ctx.Preload
 	rawBody      io.ReadCloser

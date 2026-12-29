@@ -10,6 +10,10 @@ site. `examples/blog/app/tela` is the whole thing running.
 
 ```go
 func ArenaPage(c *trilha.Ctx) (h.Node, error) {
+	c.Bare() // no header, no footer: the page is the whole document
+	c.SetTitle("The arena")
+	c.Stylesheet("/game.css")
+	c.BodyClass("game-body")
 	c.CrossOriginIsolate() // only with SharedArrayBuffer
 	c.AllowWasm()          // only with WebAssembly
 	return c.Island("/game.js", ArenaProps{Worker: c.Asset("/sim.js"), Wasm: c.Asset("/sim.wasm")},
@@ -40,16 +44,17 @@ is the first thing to check when a worker does not start.
 
 ## Over the whole window
 
-The root layout wraps every page, frame included. Cover it:
+`c.Bare()` leaves every layout out, and `c.Stylesheet` brings the CSS of this page alone:
 
 ```css
-.game { position: fixed; inset: 0; z-index: 50; background: var(--background); }
+.game-body { margin: 0; overflow: hidden; }
+.game { height: 100dvh; }
 .game canvas { display: block; width: 100%; height: 100%; }
 ```
 
-When the frame should not be in the HTML at all, keep only the `<html>` document in
-`app/layout.go` and move the header and footer to the layout of a group — `app/site-/layout.go`,
-with the framed pages under `app/site-/` — so the game page stays outside it.
+The site's CSS and the kit's came with the layout. To use the kit here, add `c.Head(ui.Head(c))`.
+[What a page can put in the document](/reference/ctx#the-document-of-the-page) is in the
+reference, and `trilha generate page /play --bare` writes the skeleton.
 
 ## The fallback is a screen, not a message
 

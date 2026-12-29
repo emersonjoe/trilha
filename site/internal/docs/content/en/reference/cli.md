@@ -250,6 +250,7 @@ write that part:
 ```bash
 trilha generate route /api/posts/{id}/comments --methods GET,POST --bind Comment
 trilha generate page /contact --form Contact --layout app/layout.go
+trilha generate page /play --bare      # a whole screen, without the layouts
 trilha generate test /api/posts
 ```
 

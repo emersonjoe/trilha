@@ -1,0 +1,5 @@
+/* Só a página /tela carrega este arquivo (c.Stylesheet). */
+.tela-corpo { margin: 0; overflow: hidden; }
+.tela { height: 100dvh; background: var(--background); color: var(--primary); }
+.tela canvas { display: block; width: 100%; height: 100%; }
+.tela-reserva { align-items: center; justify-content: center; height: 100%; color: var(--foreground); }

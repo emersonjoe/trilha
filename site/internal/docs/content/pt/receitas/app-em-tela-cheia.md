@@ -10,6 +10,10 @@ site. O `examples/blog/app/tela` é isto inteiro rodando.
 
 ```go
 func ArenaPage(c *trilha.Ctx) (h.Node, error) {
+	c.Bare() // no header, no footer: the page is the whole document
+	c.SetTitle("The arena")
+	c.Stylesheet("/game.css")
+	c.BodyClass("game-body")
 	c.CrossOriginIsolate() // only with SharedArrayBuffer
 	c.AllowWasm()          // only with WebAssembly
 	return c.Island("/game.js", ArenaProps{Worker: c.Asset("/sim.js"), Wasm: c.Asset("/sim.wasm")},
@@ -40,16 +44,17 @@ coisa a conferir quando um worker não inicia.
 
 ## Na janela inteira
 
-O layout raiz envolve toda página, com moldura e tudo. Cubra-o:
+O `c.Bare()` deixa todos os layouts de fora, e o `c.Stylesheet` traz o CSS só desta página:
 
 ```css
-.game { position: fixed; inset: 0; z-index: 50; background: var(--background); }
+.game-body { margin: 0; overflow: hidden; }
+.game { height: 100dvh; }
 .game canvas { display: block; width: 100%; height: 100%; }
 ```
 
-Quando a moldura não deve nem estar no HTML, deixe no `app/layout.go` só o documento `<html>` e leve
-o cabeçalho e o rodapé para o layout de um grupo — `app/site-/layout.go`, com as páginas emolduradas
-embaixo de `app/site-/` —, e a página do jogo fica de fora.
+O CSS do site e o do kit vinham com o layout. Para usar o kit aqui, some `c.Head(ui.Head(c))`.
+[O que uma página pode pôr no documento](/pt/referencia/ctx#o-documento-da-pagina) está na referência,
+e `trilha generate page /jogar --bare` escreve o esqueleto.
 
 ## A reserva é uma tela, não um aviso
 

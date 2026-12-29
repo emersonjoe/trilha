@@ -46,7 +46,7 @@ Usage:
   trilha new <dir> [--module path] [--lang en|pt] [--agents]   create a new project
   trilha gen [--check]                              generate trilha_gen.go from app/ (--check: fail if stale)
   trilha generate page|route|test <url> | component <Name>   write a skeleton in the right place
-    [--methods GET,POST] [--bind Type] [--form Type] [--layout file] [--lang en|pt]
+    [--methods GET,POST] [--bind Type] [--form Type] [--layout file] [--bare] [--lang en|pt]
   trilha dev [--addr 127.0.0.1:3000]                dev server with live reload
   trilha build [-o bin/<name>]                      generate + compile a single binary
   trilha check [--json] [--fix]                     the single gate: gen, gofmt, vet, test, audit, openapi
@@ -83,7 +83,7 @@ Uso:
   trilha new <dir> [--module caminho] [--lang en|pt] [--agents]  cria um projeto novo
   trilha gen [--check]                                gera trilha_gen.go a partir de app/ (--check: falha se desatualizado)
   trilha generate page|route|test <url> | component <Nome>  grava um esqueleto no lugar certo
-    [--methods GET,POST] [--bind Tipo] [--form Tipo] [--layout arquivo] [--lang en|pt]
+    [--methods GET,POST] [--bind Tipo] [--form Tipo] [--layout arquivo] [--bare] [--lang en|pt]
   trilha dev [--addr 127.0.0.1:3000]                  dev server com recarga automática
   trilha build [-o bin/<nome>]                        gera + compila um binário único
   trilha check [--json] [--fix]                       o portão único: gen, gofmt, vet, test, audit, openapi
@@ -202,6 +202,9 @@ Idioma: TRILHA_LANG=en|pt (senão LC_ALL, LC_MESSAGES, LANG).
 	"flag gen-methods":    {"one handler per method: GET,POST,PUT,PATCH,DELETE,OPTIONS", "um handler por método: GET,POST,PUT,PATCH,DELETE,OPTIONS"},
 	"flag gen-bind":       {"type the body binds to; written in the route's package when the project has none", "tipo em que o corpo é lido; nasce no pacote da rota quando o projeto não tem"},
 	"flag gen-form":       {"type the form binds to, with the round trip of errors and the redirect", "tipo em que o formulário é lido, com a ida e volta dos erros e o redirect"},
+	"flag gen-bare":       {"page: a whole screen, without the layouts", "página: uma tela inteira, sem os layouts"},
+	"dev artifacts":       {"public/ serves development files", "public/ serve arquivos de desenvolvimento"},
+	"dev artifacts hint":  {"sources and source maps go out to whoever asks, and into the binary: turn them off in the production build, or accept it knowing they are public", "fontes e source maps saem para quem pedir, e vão no binário: desligue-os no build de produção, ou aceite sabendo que são públicos"},
 	"flag gen-layout":     {"layout.go to write when the folder above the page has none", "layout.go a gravar quando a pasta acima da página não tem um"},
 	"flag with":           {"recipes to apply at creation, comma-separated (`trilha add` lists them); --with \"\" for none", "receitas a aplicar na criação, separadas por vírgula (o `trilha add` lista); --with \"\" para nenhuma"},
 	"with needs":          {"template %q needs recipe %q; adding it automatically\n", "o template %q precisa da receita %q; acrescentando automaticamente\n"},
@@ -226,7 +229,7 @@ Idioma: TRILHA_LANG=en|pt (senão LC_ALL, LC_MESSAGES, LANG).
 	"flag crud schema":    {"render the forms compactly with trilha.Schema and ui.SchemaForm", "desenha os formulários de forma compacta com trilha.Schema e ui.SchemaForm"},
 	"crud add store":      {"run `trilha add store` first: it owns the dialect, the migrations and the query kit this would be written against", "rode `trilha add store` antes: é dela o dialeto, as migrações e o kit de consulta contra os quais isto seria escrito"},
 	"crud exists":         {"a CRUD is what you generate after editing one, so there is no --force: move or delete the file and run again", "um CRUD é o que se gera depois de já ter editado, então não há --force: mova ou apague o arquivo e rode de novo"},
-	"generate usage":      {"usage: trilha generate page|route|test <url> | component <Name> | crud <Type> [--at dir] [--store sqlite|postgres] [--tenant] [--policy module] [--schema] [--methods GET,POST] [--bind Type] [--form Type] [--layout file] [--force] [--dir path] [--lang en|pt]", "uso: trilha generate page|route|test <url> | component <Nome> | crud <Tipo> [--at dir] [--store sqlite|postgres] [--tenant] [--policy módulo] [--schema] [--methods GET,POST] [--bind Tipo] [--form Tipo] [--layout arquivo] [--force] [--dir caminho] [--lang en|pt]"},
+	"generate usage":      {"usage: trilha generate page|route|test <url> | component <Name> | crud <Type> [--at dir] [--store sqlite|postgres] [--tenant] [--policy module] [--schema] [--methods GET,POST] [--bind Type] [--form Type] [--layout file] [--bare] [--force] [--dir path] [--lang en|pt]", "uso: trilha generate page|route|test <url> | component <Nome> | crud <Tipo> [--at dir] [--store sqlite|postgres] [--tenant] [--policy módulo] [--schema] [--methods GET,POST] [--bind Tipo] [--form Tipo] [--layout arquivo] [--bare] [--force] [--dir caminho] [--lang en|pt]"},
 	"gen use force":       {"use --force to overwrite it", "use --force para sobrescrever"},
 	"gen conflict":        {"a folder answers either a page or a route, never both", "uma pasta responde ou uma página ou uma rota, nunca as duas"},
 	"generated route":     {"\n✓ %s answers now; trilha_gen.go is up to date\n", "\n✓ %s já responde; trilha_gen.go está atualizado\n"},

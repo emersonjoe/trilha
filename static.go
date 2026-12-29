@@ -71,6 +71,12 @@ func (a *App) serveStatic(w http.ResponseWriter, req *http.Request) bool {
 	// The name given out is the one from the URL, not the one inside the
 	// mount: it is what tells two mounts apart in StaticHeaders.
 	name := strings.TrimPrefix(path.Clean("/"+req.URL.Path), "/")
+	if a.cfg.Env != Dev && strings.HasSuffix(name, ".d.ts") {
+		// Declarations are for the editor. islands.d.ts sits in public/ to be
+		// beside the modules it describes, and told whoever asked the props of
+		// every island, those behind a login included (#348).
+		return false
+	}
 	switch {
 	case a.cfg.Env == Dev:
 		w.Header().Set("Cache-Control", "no-cache")

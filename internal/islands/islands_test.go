@@ -220,6 +220,54 @@ func TestPropsTypedByTheExpression(t *testing.T) {
 	}
 }
 
+// A defined string with constants is a closed list, and the module sees the
+// values and not just "string" (#348).
+func TestStringConstantsBecomeAUnion(t *testing.T) {
+	root := t.TempDir()
+	for name, src := range map[string]string{
+		"go.mod": "module x\n",
+		"app/page.go": `package app
+import "x/domain"
+type Quality string
+const (
+	Low  Quality = "low"
+	High Quality = "high"
+	Same Quality = "high"
+	count = 3
+)
+type Free string
+type P struct {
+	Quality Quality        ` + "`json:\"quality\"`" + `
+	All     []Quality      ` + "`json:\"all\"`" + `
+	Side    domain.Side    ` + "`json:\"side\"`" + `
+	Free    Free           ` + "`json:\"free\"`" + `
+}
+func Page(c *trilha.Ctx) (h.Node, error) { return c.Island("/g.js", P{}), nil }`,
+		"domain/side.go": `package domain
+type Side string
+const Left Side = "left"
+const Right Side = "right"`,
+	} {
+		p := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, err := Scan(filepath.Join(root, "app"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := r.TypeScript()
+	for _, want := range []string{`quality: "low" | "high";`, `all: ("low" | "high")[];`, `side: "left" | "right";`, "free: string;"} {
+		if !strings.Contains(ts, want) {
+			t.Errorf("missing %s in\n%s", want, ts)
+		}
+	}
+}
+
 // island.asset is typed with the files of the folders c.IslandAssets names, so
 // a path with a typo does not compile; a folder that is not in public/ keeps
 // its shape, and a pattern the reader cannot see leaves the type open (#343).

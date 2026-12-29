@@ -1419,14 +1419,22 @@ func TestTelaCheiaRelaxaSoAsiMesma(t *testing.T) {
 	c := newClient(t, "prod")
 	tela := c.Get("/tela").WantStatus(200).
 		WantHeader("Cross-Origin-Embedder-Policy", "require-corp").
-		WantContains(`data-trilha-island="/tela.js?v=`, "/tela-sim.js?v=", "/tela.wasm?v=")
+		WantContains(`data-trilha-island="/tela.js?v=`, "/tela-sim.js?v=", "/tela.wasm?v=",
+			`<link rel="stylesheet" href="/tela.css?v=`, `<body class="tela-corpo">`, `content="#0b1020"`)
+	if s := tela.Body.String(); strings.Contains(s, "ui-header") || strings.Contains(s, "/style.css") {
+		t.Errorf("a moldura do site entrou na tela cheia (#347):\n%s", s)
+	}
 	if csp := tela.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "'wasm-unsafe-eval'") {
 		t.Errorf("a tela não executa wasm: %s", csp)
 	}
 	c.Get("/tela-sim.js").WantStatus(200).WantHeader("Cross-Origin-Embedder-Policy", "require-corp")
 	c.Get("/tela.wasm").WantStatus(200).WantHeader("Content-Type", "application/wasm")
 
-	vizinha := c.Get("/blog").WantStatus(200).WantHeader("Cross-Origin-Embedder-Policy", "")
+	vizinha := c.Get("/blog").WantStatus(200).WantHeader("Cross-Origin-Embedder-Policy", "").
+		WantContains("ui-header", "/style.css")
+	if s := vizinha.Body.String(); strings.Contains(s, "tela.css") || strings.Contains(s, "tela-corpo") {
+		t.Errorf("a folha da tela cheia vazou:\n%s", s)
+	}
 	if csp := vizinha.Header().Get("Content-Security-Policy"); strings.Contains(csp, "wasm") {
 		t.Errorf("a política relaxada vazou: %s", csp)
 	}

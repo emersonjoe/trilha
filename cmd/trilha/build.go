@@ -52,7 +52,16 @@ func cmdBuild(args []string) error {
 		return err
 	}
 	start := time.Now()
-	cmd := exec.Command("go", "build", "-trimpath", "-ldflags=-s -w", "-o", *out, ".")
+	goArgs := []string{"build", "-trimpath", "-ldflags=-s -w", "-o", *out}
+	overlay, err := binaryOverlay(p.Root)
+	if err != nil {
+		return err
+	}
+	if overlay != "" {
+		defer os.Remove(overlay)
+		goArgs = append(goArgs, "-overlay", overlay)
+	}
+	cmd := exec.Command("go", append(goArgs, ".")...)
 	cmd.Dir = p.Root
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr

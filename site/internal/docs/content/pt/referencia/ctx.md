@@ -49,6 +49,42 @@ usado por outra goroutine depois que o handler devolve.
 | `Writer() http.ResponseWriter` | acesso direto (downloads longos, WebSocket) |
 | `Written() bool` | se a resposta já começou |
 
+## O documento da página
+
+O layout raiz escreve o `<html>`. Uma página acrescenta a ele sem o layout saber:
+
+| Método | Descrição |
+|---|---|
+| `SetTitle(s)` / `Title() string` | o título, que o layout lê |
+| `Stylesheet(caminho)` | uma folha de estilo de `public/` só nesta página, versionada |
+| `Meta(nome, conteudo)` | `<meta name>`, no lugar da que o layout tem com o mesmo nome |
+| `Canonical(url)` | `<link rel="canonical">`, no lugar do que o layout tem |
+| `Head(nos...)` | qualquer outra coisa para o fim do `<head>`; um script precisa de `trilha.NonceAttr(c)` |
+| `BodyClass(classes...)` | classes do `<body>`, ao lado das do layout |
+| `BodyAttr(nome, valor)` | um atributo do `<body>`, no lugar do que o layout tem |
+| `Bare()` | nenhum layout, nem o raiz |
+
+```go
+c.Bare()
+c.SetTitle("Jogar")
+c.Stylesheet("/jogo.css")
+c.Meta("theme-color", "#0b1020")
+c.BodyClass("app-full")
+```
+
+Um layout também pode chamá-los, menos o `Bare`. No `<head>`, o que o layout raiz escreveu vem
+primeiro, depois o que os layouts de dentro somaram, depois a página, então o CSS da página ganha entre
+regras iguais. A folha pedida duas vezes sai uma.
+
+A página sem layout que não devolve `h.Html` ganha um documento mínimo: charset, viewport, título e o
+que ela somou. O CSS do site vinha com o layout e não está lá; `c.Head(ui.Head(c))` traz o do kit. O
+middleware roda como sempre. A página de erro dela é a do site.
+
+Num fragmento não há documento, e essas chamadas não somam nada. Na
+[navegação no cliente](/pt/aprender/interatividade), a página que chama `Bare`, `Head`, `Stylesheet`,
+`BodyClass`, `BodyAttr`, ou `Meta` com `theme-color`, `color-scheme` ou `viewport`, carrega inteira em
+vez de ser trocada dentro do documento atual.
+
 ## Cache HTTP
 
 | Método | Descrição |
@@ -67,7 +103,7 @@ decide é o `If-None-Match` e a data fica como metadado, como pede a RFC 9110. O
 
 | Método | Descrição |
 |---|---|
-| `SetTitle(s)` / `Title() string` | título da página, lido pelos layouts |
+| `SetTitle(s)` / `Title() string` | título da página, lido pelos layouts; para o resto do documento, veja [O documento da página](#o-documento-da-pagina) |
 | `Set(chave, v)` / `Get(chave) any` | valores por requisição (middleware → página → layout) |
 
 ## Ilhas
@@ -209,6 +245,11 @@ um struct pode alimentar várias ilhas escolhidas por um `switch`. Aponte o mód
 /** @type {import("/islands.d.ts").IslandMount<"/editor.js">} */
 export default function (el, props, island) { … }
 ```
+
+Uma string definida com constantes vira a lista dos valores dela — `type Quality string` com
+`Low Quality = "low"` e `High Quality = "high"` é `"low" | "high"` —, então dê ao campo um deles mesmo
+quando não houver o que dizer. O arquivo é para o editor: o `trilha dev` o serve, a produção responde
+404, e o `trilha audit` aponta os outros arquivos de desenvolvimento deixados em `public/`.
 
 O campo cujo tipo mora em outro pacote do mesmo módulo — `[]api.Carta`, `*contrato.Jogada` —
 é seguido até esse pacote, e o editor enxerga `Carta` e os campos dela também; o tipo de fora

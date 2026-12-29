@@ -316,6 +316,14 @@ func TestE2E(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(proj, "trilha_gen.go")); !strings.Contains(string(b), "/blog/{slug}") {
 		t.Fatal("generate must leave trilha_gen.go up to date")
 	}
+	// #347: a page without the frame of the site compiles and stands alone.
+	run(t, proj, cli, "generate", "page", "/jogar", "--bare")
+	if b, _ := os.ReadFile(filepath.Join(proj, "app", "jogar", "page.go")); !strings.Contains(string(b), "c.Bare()") {
+		t.Fatalf("--bare: %s", b)
+	}
+	run(t, proj, "go", "vet", "./app/jogar")
+	os.RemoveAll(filepath.Join(proj, "app", "jogar"))
+	run(t, proj, cli, "gen")
 	again := exec.Command(cli, "generate", "page", "/blog/{slug}")
 	again.Dir = proj
 	if out, err := again.CombinedOutput(); err == nil || !strings.Contains(string(out), "--force") {

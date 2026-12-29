@@ -8,6 +8,7 @@
 package islands
 
 import (
+	"encoding/json"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -131,6 +132,7 @@ type scanner struct {
 	imports map[string]map[string]string // dir → package name in its files → dir of the package, or "ext:" + import path
 	noted   map[string]bool              // notes already written
 	pkgName map[string]string            // dir → the package clause of its files
+	consts  map[string][]string          // dir + "." + type name → the string constants declared with it, quoted
 	results map[string]ast.Expr          // dir + "." + func name → its first result type
 	res     *Result
 }
@@ -237,6 +239,9 @@ func (s *scanner) index(fi fileInfo) {
 			s.results[fi.dir+"."+fd.Name.Name] = fd.Type.Results.List[0].Type
 		}
 		gd, ok := d.(*ast.GenDecl)
+		if ok && gd.Tok == token.CONST {
+			s.constants(fi.dir, gd)
+		}
 		if !ok || gd.Tok != token.TYPE {
 			continue
 		}
@@ -258,6 +263,48 @@ func (s *scanner) index(fi fileInfo) {
 			s.named[fi.dir+"."+ts.Name.Name] = ts.Type
 		}
 	}
+}
+
+// constants records the values of a closed list: type Quality string and
+// const (Low Quality = "low"; High Quality = "high").
+func (s *scanner) constants(dir string, gd *ast.GenDecl) {
+	for _, sp := range gd.Specs {
+		vs, ok := sp.(*ast.ValueSpec)
+		if !ok {
+			continue
+		}
+		id, ok := vs.Type.(*ast.Ident)
+		if !ok || id.Name == "string" {
+			continue
+		}
+		for _, v := range vs.Values {
+			lit, ok := v.(*ast.BasicLit)
+			if !ok || lit.Kind != token.STRING {
+				continue
+			}
+			if val, err := strconv.Unquote(lit.Value); err == nil {
+				if s.consts == nil {
+					s.consts = map[string][]string{}
+				}
+				key := dir + "." + id.Name
+				if js, err := json.Marshal(val); err == nil && !slices.Contains(s.consts[key], string(js)) {
+					s.consts[key] = append(s.consts[key], string(js))
+				}
+			}
+		}
+	}
+}
+
+// defined is the TypeScript of a defined type that is not a struct: the union
+// of its constants when it is a string that has some, else what is under it.
+func (s *scanner) defined(dir, name string, under ast.Expr) string {
+	if id, ok := under.(*ast.Ident); ok && id.Name == "string" {
+		if vals := s.consts[dir+"."+name]; len(vals) > 0 {
+			return strings.Join(vals, " | ")
+		}
+	}
+	ts, _ := s.tsType(dir, under)
+	return ts
 }
 
 // calls walks a file for c.Island("/x.js", Props{...}), knowing the function
@@ -550,6 +597,9 @@ func (s *scanner) tsType(dir string, e ast.Expr) (string, bool) {
 			return "string", false // encoding/json writes bytes as base64
 		}
 		inner, _ := s.tsType(dir, t.Elt)
+		if strings.Contains(inner, " | ") {
+			inner = "(" + inner + ")"
+		}
 		return inner + "[]", false
 	case *ast.MapType:
 		val, _ := s.tsType(dir, t.Value)
@@ -593,8 +643,7 @@ func (s *scanner) qualified(dir string, t *ast.SelectorExpr) string {
 				return s.object(sd)
 			}
 			if under, ok := s.named[target+"."+t.Sel.Name]; ok {
-				ts, _ := s.tsType(target, under)
-				return ts
+				return s.defined(target, t.Sel.Name, under)
 			}
 		}
 	}
@@ -622,8 +671,7 @@ func (s *scanner) ident(dir, name string) string {
 		return s.object(sd)
 	}
 	if under, ok := s.named[dir+"."+name]; ok {
-		ts, _ := s.tsType(dir, under)
-		return ts
+		return s.defined(dir, name, under)
 	}
 	for d := range s.structs {
 		if strings.HasSuffix(d, "."+name) {
@@ -632,8 +680,7 @@ func (s *scanner) ident(dir, name string) string {
 	}
 	for k, under := range s.named {
 		if strings.HasSuffix(k, "."+name) {
-			ts, _ := s.tsType(dir, under)
-			return ts
+			return s.defined(strings.TrimSuffix(k, "."+name), name, under)
 		}
 	}
 	return "unknown"

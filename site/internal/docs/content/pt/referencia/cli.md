@@ -249,6 +249,7 @@ parte:
 ```bash
 trilha generate route /api/posts/{id}/comments --methods GET,POST --bind Comment
 trilha generate page /contato --form Contact --layout app/layout.go
+trilha generate page /jogar --bare     # uma tela inteira, sem os layouts
 trilha generate test /api/posts
 ```
 

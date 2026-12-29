@@ -12,6 +12,10 @@ type ArenaProps struct {
 }
 
 func ArenaPage(c *trilha.Ctx) (h.Node, error) {
+	c.Bare() // no header, no footer: the page is the whole document
+	c.SetTitle("The arena")
+	c.Stylesheet("/game.css")
+	c.BodyClass("game-body")
 	c.CrossOriginIsolate() // only with SharedArrayBuffer
 	c.AllowWasm()          // only with WebAssembly
 	return c.Island("/game.js", ArenaProps{Worker: c.Asset("/sim.js"), Wasm: c.Asset("/sim.wasm")},

@@ -703,3 +703,23 @@ func Page(c *trilha.Ctx) (h.Node, error) {
 		t.Fatal("a auditoria não avisou o E_CSP_NONCE")
 	}
 }
+
+// #348: what a developer reads does not go out unnoticed. A video segment is
+// also a .ts, and a .d.ts is not served.
+func TestDevArtifactsInPublic(t *testing.T) {
+	public := filepath.Join(t.TempDir(), "public")
+	for f, src := range map[string]string{"js/app.js.map": "{}", "src/a.ts": "export {}", "hls/1.ts": "\x47\x40\x00", "islands.d.ts": "x", "a.js": "1"} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(public, f)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(public, f), []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := strings.Join(devArtifacts(public), " "); got != "public/js/app.js.map public/src/a.ts" {
+		t.Errorf("got %q", got)
+	}
+	if got := devArtifacts(filepath.Join(public, "nope")); got != nil {
+		t.Errorf("no public/: %v", got)
+	}
+}

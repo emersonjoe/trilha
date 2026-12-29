@@ -3,6 +3,27 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); semantic
 versioning. This file is written in English only.
 
+## 0.177.0 — 2026-12-29
+
+A page says what its document has, and development files stay home (spec 203, #347, #348).
+
+### Added
+
+- **`c.Head`, `c.Stylesheet`, `c.Meta`, `c.Canonical`, `c.BodyClass`, `c.BodyAttr`**: a page, or a
+  layout inside the root, adds to the `<head>` and the `<body>` the root layout writes. The root
+  layout changes nothing, whatever it is written in.
+- **`c.Bare()`** sends a page without any layout, in a minimal document of its own: a game, an editor,
+  a login. `trilha generate page /play --bare` writes the skeleton.
+- `trilha gen` types a defined string that has constants as the list of its values
+  (`"low" | "high"`), in this module and in the packages it imports.
+- `trilha audit` warns about `.map`, `.ts`, `.tsx` and `.jsx` files in `public/`.
+
+### Changed
+
+- **Production does not serve `.d.ts` files.** `/islands.d.ts` told anyone the props of every island.
+  `trilha build` also leaves them out of the binary.
+- A props field typed with such constants no longer accepts any string in TypeScript.
+
 ## 0.176.0 — 2026-12-29
 
 What an island loads besides its code: versioned, typed, compressed and on time (spec 202, #343,

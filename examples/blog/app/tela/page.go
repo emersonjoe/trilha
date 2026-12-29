@@ -17,7 +17,12 @@ type TelaProps struct {
 }
 
 func Page(c *trilha.Ctx) (h.Node, error) {
+	c.Bare() // o cabeçalho e o rodapé do site não fazem parte desta tela
 	c.SetTitle("Tela cheia")
+	c.Head(ui.Head(c))
+	c.Stylesheet("/tela.css")
+	c.Meta("theme-color", "#0b1020")
+	c.BodyClass("tela-corpo")
 	c.CrossOriginIsolate()
 	c.AllowWasm()
 	return c.Island("/tela.js", TelaProps{Worker: c.Asset("/tela-sim.js"), Wasm: c.Asset("/tela.wasm")},

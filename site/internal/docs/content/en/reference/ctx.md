@@ -49,6 +49,42 @@ used by another goroutine after the handler returns.
 | `Writer() http.ResponseWriter` | direct access (long downloads, WebSocket) |
 | `Written() bool` | whether the response has started |
 
+## The document of the page
+
+The root layout writes `<html>`. A page adds to it without the layout knowing:
+
+| Method | Description |
+|---|---|
+| `SetTitle(s)` / `Title() string` | the title, which the layout reads |
+| `Stylesheet(path)` | a stylesheet of `public/` on this page alone, versioned |
+| `Meta(name, content)` | `<meta name>`, in the place of the layout's with the same name |
+| `Canonical(url)` | `<link rel="canonical">`, in the place of the layout's |
+| `Head(nodes...)` | anything else for the end of `<head>`; a script needs `trilha.NonceAttr(c)` |
+| `BodyClass(classes...)` | classes of `<body>`, beside the layout's |
+| `BodyAttr(name, value)` | an attribute of `<body>`, in the place of the layout's |
+| `Bare()` | no layout at all, root included |
+
+```go
+c.Bare()
+c.SetTitle("Play")
+c.Stylesheet("/game.css")
+c.Meta("theme-color", "#0b1020")
+c.BodyClass("app-full")
+```
+
+A layout may call them too, except `Bare`. In `<head>`, what the root layout wrote comes first, then
+what the layouts inside it added, then the page, so the page's CSS wins between equal rules. A
+stylesheet asked for twice goes out once.
+
+A bare page that does not return `h.Html` gets a minimal document: charset, viewport, title and what
+it added. The site's CSS came with the layout and is not there; `c.Head(ui.Head(c))` brings the kit's.
+Middleware runs as always. Its error page is the site's.
+
+In a fragment there is no document, and these calls add nothing. Under
+[client navigation](/learn/interactivity), a page that calls `Bare`, `Head`, `Stylesheet`, `BodyClass`,
+`BodyAttr`, or `Meta` with `theme-color`, `color-scheme` or `viewport`, loads whole instead of being
+swapped into the current document.
+
 ## HTTP cache
 
 | Method | Description |
@@ -67,7 +103,7 @@ fingerprint that goes in `?v=`.
 
 | Method | Description |
 |---|---|
-| `SetTitle(s)` / `Title() string` | page title, read by layouts |
+| `SetTitle(s)` / `Title() string` | page title, read by layouts; for the rest of the document see [The document of the page](#the-document-of-the-page) |
 | `Set(key, v)` / `Get(key) any` | per-request values (middleware → page → layout) |
 
 ## Islands
@@ -209,6 +245,11 @@ module at it and an editor checks both sides of the boundary:
 /** @type {import("/islands.d.ts").IslandMount<"/editor.js">} */
 export default function (el, props, island) { … }
 ```
+
+A defined string with constants becomes the list of its values — `type Quality string` with
+`Low Quality = "low"` and `High Quality = "high"` is `"low" | "high"` — so give the field one of them
+even when it has nothing to say. The file is for the editor: `trilha dev` serves it, production
+answers 404, and `trilha audit` points at the other development files left in `public/`.
 
 A field whose type lives in another package of the same module — `[]api.Card`,
 `*contract.Move` — is followed into that package, so the editor sees `Card` and its fields
