@@ -200,7 +200,14 @@ func TestUIBundledIslandLoadsItsPieces(t *testing.T) {
 			s.WaitJS("the light came on demand", pieces+`.some((n) => n.includes("/luz-"))`)
 			s.WaitJS("the model arrived", `document.querySelector("[data-trilha-island]").dataset.modelo === "pronto"`)
 			for _, ext := range []string{"gltf", "bin", "png"} {
-				if got := front.asked("." + ext); len(got) != 1 || !strings.Contains(got[0], "?v=") {
+				got, most := front.asked("."+ext), 1
+				if ext == "gltf" && s.Browser == "webkit" {
+					// The one the page preloads: WebKit does not hand an as=fetch
+					// preload to the fetch, and this browser has no disk cache to
+					// make up for it. The reference of c.Preload says so.
+					most = 2
+				}
+				if len(got) < 1 || len(got) > most || strings.Count(strings.Join(got, " "), "?v=") != len(got) {
 					s.Fail(uitest.Failure{Step: "the model and what it refers to have a version and came once", Want: "one request for the ." + ext + ", with ?v=", Got: strings.Join(got, "\n"),
 						Fix: "the loader has to ask for the addresses of island.asset and island.assetURL"})
 				}

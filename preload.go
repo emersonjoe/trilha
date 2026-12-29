@@ -36,6 +36,11 @@ const maxPreloads = 8
 // fetches them. The address is the versioned one that Asset and island.asset
 // give, and the file is downloaded twice if the code asks for another.
 //
+// Safari does not give a "fetch" preload to the code that asks: it comes from
+// the cache if it is done by then, and is downloaded twice if it is not. So
+// preload the small file that names the others, and let the island ask for the
+// big one as the first thing it does.
+//
 // It goes out in <head> and in the Link header. The module of an island is
 // preloaded without asking; see Ctx.Island.
 func (c *Ctx) Preload(file, as string, opts ...PreloadOption) {

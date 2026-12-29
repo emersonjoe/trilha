@@ -45,3 +45,10 @@ Publicação: o binário sai com o cliente de ontem e o servidor de hoje.
 |---|---|---|---|---|
 | Unidade + integração + e2e da CLI + site | `go test -json ./...` (com subtestes) | 1758 | 0 | 2 |
 | Exemplo | `make test-bundle` | 1 | 0 | 0 |
+| Navegador | `uitest/` (motor: Chromium) | 52 cenários | 0 | 0 |
+
+**Pré-carga no WebKit.** O cenário da ilha empacotada reprovou no WebKit com dois pedidos do `.gltf` no
+servidor. Medido à parte no WebKitGTK 2.52: `as=fetch` não casa com `fetch` nem com `XMLHttpRequest`, com
+ou sem `crossorigin`, por elemento ou por cabeçalho; com cache em disco, há um pedido só se a pré-carga já
+terminou. O `modulepreload` casa. Ficou como limite documentado, e o cenário o aceita só nesse arquivo e
+nesse motor.

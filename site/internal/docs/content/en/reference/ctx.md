@@ -222,6 +222,11 @@ asks for another address, the file comes down twice, and the browser says so in 
 last argument is a `PreloadOption`, `PriorityHigh` or `PriorityLow`: keep high for the one thing the
 first screen waits for.
 
+Safari does not hand a `fetch` preload to the code that asks for the file: it comes from the cache when
+the preload is done by then, and is downloaded **twice** when it is still coming. Preload the small file
+that names the others, as the `.gltf` above. For a large `.glb`, have the island ask for it as the first
+thing it does: its module already comes down with the page.
+
 `EarlyHints` only acts on HTTP/2. Behind a proxy the app usually speaks HTTP/1.1, and it sends
 nothing: a CDN that does early hints learns them from the `Link` header of earlier answers.
 

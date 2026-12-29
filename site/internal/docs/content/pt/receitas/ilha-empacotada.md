@@ -114,7 +114,8 @@ gerente.setURLModifier(island.assetURL); // o .bin e as texturas que o .gltf cit
 new GLTFLoader(gerente).load(island.asset("/modelos/piramide.gltf"), (gltf) => cena.add(gltf.scene));
 ```
 
-O [`c.Preload`](/pt/referencia/ctx#o-que-desce-primeiro) começa a baixar o modelo junto com a página.
+O [`c.Preload`](/pt/referencia/ctx#o-que-desce-primeiro) começa a baixar o `.gltf` junto com a página;
+leia lá o que o Safari faz com um arquivo grande.
 
 ## O que vigiar
 

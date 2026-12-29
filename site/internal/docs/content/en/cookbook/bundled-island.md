@@ -114,7 +114,8 @@ manager.setURLModifier(island.assetURL); // the .bin and the textures the .gltf 
 new GLTFLoader(manager).load(island.asset("/modelos/piramide.gltf"), (gltf) => scene.add(gltf.scene));
 ```
 
-[`c.Preload`](/reference/ctx#what-comes-down-first) starts the model's download with the page.
+[`c.Preload`](/reference/ctx#what-comes-down-first) starts the download of the `.gltf` with the page; read there what
+Safari does with a large file.
 
 ## What to watch
 

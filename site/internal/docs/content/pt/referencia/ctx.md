@@ -223,6 +223,11 @@ se o código pedir outro endereço, o arquivo desce duas vezes, e o navegador di
 último argumento é um `PreloadOption`, `PriorityHigh` ou `PriorityLow`: guarde o high para a única
 coisa que a primeira tela espera.
 
+O Safari não entrega uma pré-carga `fetch` ao código que pede o arquivo: ele sai do cache se a pré-carga
+já terminou, e desce **duas vezes** se ela ainda está vindo. Pré-carregue o arquivo pequeno que cita os
+outros, como o `.gltf` acima. Num `.glb` grande, faça a ilha pedi-lo logo na primeira linha: o módulo
+dela já desce com a página.
+
 O `EarlyHints` só age em HTTP/2. Atrás de um proxy a app costuma falar HTTP/1.1, e ele não manda
 nada: a CDN que faz early hints aprende com o cabeçalho `Link` das respostas anteriores.
 

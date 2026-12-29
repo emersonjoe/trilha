@@ -16,6 +16,8 @@ versioning. This file is written in English only.
   `trilha build` shipped the old bundle, in silence.
 - `trilha islands build` asks for `islands/node_modules` only when `package.json` declares a dependency:
   with none, `npm install` does not make the folder.
+- The reference of `c.Preload` says what Safari does with a `"fetch"` preload: it is not handed to the code
+  that asks, so a large file still on its way is downloaded twice (#345).
 
 ## 0.180.0 — 2026-12-29
 
