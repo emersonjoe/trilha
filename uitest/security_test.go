@@ -81,3 +81,42 @@ func TestUISecretNeverInHTML(t *testing.T) {
 		}
 	})
 }
+
+// compilesWasm asks the browser for the smallest module there is.
+const compilesWasm = `WebAssembly.compile(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])).then(() => "yes", (e) => e.name)`
+
+// The relaxation of one page stays on that page in both directions of a client
+// navigation: going in, the page loads for real and gets it; going out, the
+// next page loads for real and does not keep it (#341).
+func TestUIRelaxedPolicyStaysOnThePage(t *testing.T) {
+	run(t, func(s *uitest.Session) {
+		wants := func(step, want string) {
+			s.Eval(compilesWasm+`.then((r) => { window.__wasm = r; })`, nil)
+			s.WaitJS(step, `window.__wasm === "`+want+`"`)
+		}
+		s.Navigate("/fluxos/nav")
+		wants("the page before does not compile wasm", "CompileError")
+		s.Click("#ir-wasm")
+		s.WantText("#regiao h1", "Page with wasm")
+		wants("the page that asked compiles wasm", "yes")
+		s.Click("#voltar")
+		s.WantText("#regiao h1", "Page A")
+		wants("the page after does not compile wasm", "CompileError")
+	})
+}
+
+// The full-screen page of examples/blog: isolated, with a module worker that
+// runs WebAssembly, and the canvas in place of the fallback.
+func TestUIIsolatedPageRunsWorkerAndWasm(t *testing.T) {
+	uitest.RequireBrowsers(t)
+	uitest.RunWith(t, "../examples/blog", uitest.Config{Env: env}, func(s *uitest.Session) {
+		s.Navigate("/tela")
+		s.WaitJS("the worker answered, isolated, and the canvas took over",
+			`document.querySelector(".tela").dataset.isolada === "true" && !document.querySelector(".tela canvas").hidden`)
+		s.WaitJS("the fallback is gone", `getComputedStyle(document.querySelector(".tela-reserva")).display === "none"`)
+		if v := s.CSPViolations(); len(v) > 0 {
+			s.Fail(uitest.Failure{Step: "CSP /tela", Want: "no violation", Got: strings.Join(v, "; "),
+				Fix: "the page has to ask for what it uses: AllowWasm, and Config.Workers for the worker"})
+		}
+	})
+}

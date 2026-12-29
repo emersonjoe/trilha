@@ -1412,3 +1412,22 @@ func TestIdiomaDoPedidoEMensagensDoApp(t *testing.T) {
 	// O <html lang> do layout segue o pedido.
 	c.Get("/idiomas?lang=fr").WantContains(`<html lang="fr">`)
 }
+
+// #341 — a tela cheia pede isolamento e WebAssembly; o worker dela declara os
+// seus, e a página vizinha continua com a política estrita.
+func TestTelaCheiaRelaxaSoAsiMesma(t *testing.T) {
+	c := newClient(t, "prod")
+	tela := c.Get("/tela").WantStatus(200).
+		WantHeader("Cross-Origin-Embedder-Policy", "require-corp").
+		WantContains(`data-trilha-island="/tela.js?v=`, "/tela-sim.js?v=", "/tela.wasm?v=")
+	if csp := tela.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "'wasm-unsafe-eval'") {
+		t.Errorf("a tela não executa wasm: %s", csp)
+	}
+	c.Get("/tela-sim.js").WantStatus(200).WantHeader("Cross-Origin-Embedder-Policy", "require-corp")
+	c.Get("/tela.wasm").WantStatus(200).WantHeader("Content-Type", "application/wasm")
+
+	vizinha := c.Get("/blog").WantStatus(200).WantHeader("Cross-Origin-Embedder-Policy", "")
+	if csp := vizinha.Header().Get("Content-Security-Policy"); strings.Contains(csp, "wasm") {
+		t.Errorf("a política relaxada vazou: %s", csp)
+	}
+}

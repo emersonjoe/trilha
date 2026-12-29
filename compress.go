@@ -314,7 +314,10 @@ func (a *App) serveStaticGzip(w http.ResponseWriter, req *http.Request, fsys fs.
 		(req.Method != http.MethodGet && req.Method != http.MethodHead) {
 		return false
 	}
-	ct := mime.TypeByExtension(path.Ext(file))
+	ct := staticType(file)
+	if ct == "" {
+		ct = mime.TypeByExtension(path.Ext(file))
+	}
 	if !compressible(ct) {
 		return false
 	}

@@ -137,6 +137,11 @@ type Config struct {
 	// StaticCacheControl replaces the production Cache-Control of files in
 	// Public (default "public, max-age=3600"; dev always sends no-cache).
 	StaticCacheControl string
+	// Workers says what a worker script of Public may do, by path
+	// ("/sim.js") or pattern ("/assets/*.worker.js", as in path.Match). A
+	// worker does not inherit the policy of the page that started it: its own
+	// response decides, and without an entry here that is the default policy.
+	Workers map[string]WorkerPolicy
 	// StaticHeaders runs for every file served from Public, after the
 	// defaults, and may set any header (immutable for hashed assets, CORP...).
 	StaticHeaders func(name string, hdr http.Header)

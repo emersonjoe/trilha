@@ -9,3 +9,8 @@ footer { padding: 1rem 0 2rem; font-size: .8125rem; }
 .app .ui-sidebar { border-radius: var(--radius-lg); border: 1px solid var(--sidebar-border); }
 @media (max-width: 640px) { .app { grid-template-columns: 1fr; } }
 .marketing .sub { margin-bottom: 1rem; }
+
+/* Página de aplicativo em tela cheia (/tela): cobre a moldura do site. */
+.tela { position: fixed; inset: 0; z-index: 50; background: var(--background); color: var(--primary); }
+.tela canvas { display: block; width: 100%; height: 100%; }
+.tela-reserva { align-items: center; justify-content: center; height: 100%; color: var(--foreground); }

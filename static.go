@@ -89,6 +89,10 @@ func (a *App) serveStatic(w http.ResponseWriter, req *http.Request) bool {
 	if v != "" {
 		w.Header().Set("ETag", `"`+v+`"`)
 	}
+	if ct := staticType(file); ct != "" {
+		w.Header().Set("Content-Type", ct)
+	}
+	a.applyWorkerPolicy(w.Header(), name)
 	if a.cfg.StaticHeaders != nil {
 		a.cfg.StaticHeaders(name, w.Header())
 	}
@@ -100,4 +104,19 @@ func (a *App) serveStatic(w http.ResponseWriter, req *http.Request) bool {
 	}
 	http.ServeFileFS(w, req, fsys, file)
 	return true
+}
+
+// staticType is the media type of the extensions the browser is strict about:
+// WebAssembly.instantiateStreaming refuses anything but application/wasm, and
+// a module script anything that is not JavaScript. The table mime reads comes
+// from the machine (/etc/mime.types, the Windows registry) and may say
+// otherwise, so these do not depend on it. "" leaves the choice to it.
+func staticType(name string) string {
+	switch strings.ToLower(path.Ext(name)) {
+	case ".wasm":
+		return "application/wasm"
+	case ".js", ".mjs":
+		return "text/javascript; charset=utf-8"
+	}
+	return ""
 }

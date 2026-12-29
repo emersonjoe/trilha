@@ -3,6 +3,32 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); semantic
 versioning. This file is written in English only.
 
+## 0.172.0 — 2026-12-29
+
+A full-screen application page: canvas, workers and WebAssembly (spec 198, #341).
+
+### Added
+
+- **`c.AllowWasm()`, `c.AllowBlobWorkers()`, `c.AllowBlobImages()` relax the Content-Security-Policy
+  of one response**, over the default policy and over a `Security.CSP` of the app. A directive the
+  policy lacks is written from the browser's own fallback, so nothing allowed before is lost.
+- **`c.CrossOriginIsolate()`** sends COOP `same-origin` and COEP `require-corp` on one page, for
+  `SharedArrayBuffer`. `Security.COEP` and `Security.CORP` do it for the whole site; empty, the
+  default, sends neither.
+- **`Config.Workers`** gives a worker script of `public/` its own policy (`Isolated`, `Wasm`). A
+  worker inherits nothing from its page: without this an isolated page cannot start one, and a
+  worker cannot compile WebAssembly even where the page can.
+- `trilha dev` prints what an isolated page refused (`COEP refused …`), with the fix.
+- Cookbook: a full-screen application page; `examples/blog/app/tela` runs it.
+
+### Changed
+
+- `.wasm`, `.js` and `.mjs` files are served as `application/wasm` and `text/javascript` whatever
+  the machine's MIME table says.
+- A link of a `ui.Navigate` region to a page that relaxed its policy loads it for real, and
+  `ui.NavigateScript` renders nothing there: the policy belongs to the document, so a swap would
+  carry it to the next page. Run `trilha ui` to update `public/ui.nav.js`.
+
 ## 0.171.0 — 2026-12-29
 
 A page's own form in a test, and two fixes in the kit's stylesheet (spec 197, #335, #336, #337).

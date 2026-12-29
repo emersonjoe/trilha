@@ -141,7 +141,10 @@ pkg trilha, method (*Counter) Inc()
 pkg trilha, method (*Counter) With(...string) *Counter
 pkg trilha, method (*Ctx) Accepts(...string) string
 pkg trilha, method (*Ctx) Actor() Actor
+pkg trilha, method (*Ctx) AllowBlobImages()
+pkg trilha, method (*Ctx) AllowBlobWorkers()
 pkg trilha, method (*Ctx) AllowBody(int64)
+pkg trilha, method (*Ctx) AllowWasm()
 pkg trilha, method (*Ctx) App() *App
 pkg trilha, method (*Ctx) Asset(string) string
 pkg trilha, method (*Ctx) Attachment(string, io.Reader, string) error
@@ -158,6 +161,7 @@ pkg trilha, method (*Ctx) ClearCookie(string)
 pkg trilha, method (*Ctx) ClientIP() string
 pkg trilha, method (*Ctx) Context() context.Context
 pkg trilha, method (*Ctx) Cookie(string) (*http.Cookie, error)
+pkg trilha, method (*Ctx) CrossOriginIsolate()
 pkg trilha, method (*Ctx) Draft(string) *Draft
 pkg trilha, method (*Ctx) ETag(string) bool
 pkg trilha, method (*Ctx) Env() Env
@@ -420,6 +424,7 @@ pkg trilha, type Config struct, TimeZone string
 pkg trilha, type Config struct, Timeouts Timeouts
 pkg trilha, type Config struct, TrustedProxies []string
 pkg trilha, type Config struct, Upstreams map[string]Upstream
+pkg trilha, type Config struct, Workers map[string]WorkerPolicy
 pkg trilha, type Connection struct
 pkg trilha, type Connection struct, Auth string
 pkg trilha, type Connection struct, CreatedAt time.Time
@@ -661,7 +666,9 @@ pkg trilha, type SearchStoreQuery struct, Tenant string
 pkg trilha, type SearchStoreQuery struct, Terms []string
 pkg trilha, type Secret string
 pkg trilha, type Security struct
+pkg trilha, type Security struct, COEP string
 pkg trilha, type Security struct, COOP string
+pkg trilha, type Security struct, CORP string
 pkg trilha, type Security struct, CSP string
 pkg trilha, type Security struct, CSPExtra map[string][]string
 pkg trilha, type Security struct, CSPRemove map[string][]string
@@ -739,6 +746,9 @@ pkg trilha, type VersionStore interface, Save(context.Context, string, string, V
 pkg trilha, type VersionedOpts struct
 pkg trilha, type VersionedOpts struct, Store VersionStore
 pkg trilha, type Versioned[T any] struct
+pkg trilha, type WorkerPolicy struct
+pkg trilha, type WorkerPolicy struct, Isolated bool
+pkg trilha, type WorkerPolicy struct, Wasm bool
 pkg trilha, var BindInvalid
 pkg trilha, var ConnectionAuths
 pkg trilha, var ErrCannotInline

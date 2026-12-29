@@ -31,8 +31,8 @@ tira de alguém o que ele veio fazer.
 | Preencher e salvar um formulário | dado perdido, gravado duas vezes, ou erro sem saber onde | `TestUIAsyncForm422Focus`, `TestUIBillingScreens`, `TestUINotifyPreferences`, `TestUISwapPostOnce`, `TestUISwapFollowsRedirect`, `TestUISwapRedirectReload`, `TestUISwapFollowFallsBack`, `TestUIRegionFormsNavigate`, `TestUIRegionForm422`, `TestUIComboboxLoadsOnDemand` |
 | Navegar e listar | a tela mostra outra coisa que a barra de endereço; a página chega morta ou muda | `TestUIFragmentSwap`, `TestUIPaginationKeyboard`, `TestUIClientNavFocus`, `TestUIClientNavRunsRegionScripts`, `TestUIBeforeSwapEvent`, `TestUIClientNavAnnounces`, `TestUIClientNavFocusRegion`, `TestUISwapNewestClickWins`, `TestUIRegionLinkRedirect`, `TestUIServerDeclaresURL`, `TestUIPrefetchOnIntent`, `TestUIPrefetchNeedsIntent`, `TestUIPrefetchExpires`, `TestUIPrefetchSaveData`, `TestUIPrefetchRedirectNotKept`, `TestUIAppLinkColourBeatsTheKitBase` |
 | Enviar arquivo | arquivo perdido sem aviso | `TestUIUploadProgress`, `TestUIUploadFollowsRedirect` |
-| Interação rica | componente morto na tela; painel que perde o lugar na lista | `TestUIIslandHydrates`, `TestUIPollKeepsUnchangedFragment`, `TestUIIslandImportIsVersioned`, `TestUIIslandPostRedirects`, `TestUITooltipKeyboard`, `TestUISheetOpensOnDemand`, `TestUISheetSurvivesNavigation`, `TestUISheetEscapeRestoresFocus`, `TestUISheetOnPhone`, `TestUIDialogLoadsOnDemand`, `TestUIChatStreamsWithoutLayoutPerToken`, `TestUIIslandsShareOneObserver`, `TestUIHiddenBeatsTheKitDisplay`, `TestUIHeaderKeepsTheBackgroundHue` |
-| Segurança percebida | script injetado roda; segredo vaza | `TestUISecurityEveryScreen`, `TestUISecretNeverInHTML` |
+| Interação rica | componente morto na tela; painel que perde o lugar na lista | `TestUIIslandHydrates`, `TestUIPollKeepsUnchangedFragment`, `TestUIIslandImportIsVersioned`, `TestUIIslandPostRedirects`, `TestUITooltipKeyboard`, `TestUISheetOpensOnDemand`, `TestUISheetSurvivesNavigation`, `TestUISheetEscapeRestoresFocus`, `TestUISheetOnPhone`, `TestUIDialogLoadsOnDemand`, `TestUIChatStreamsWithoutLayoutPerToken`, `TestUIIslandsShareOneObserver`, `TestUIHiddenBeatsTheKitDisplay`, `TestUIHeaderKeepsTheBackgroundHue`, `TestUIIsolatedPageRunsWorkerAndWasm` |
+| Segurança percebida | script injetado roda; segredo vaza | `TestUISecurityEveryScreen`, `TestUISecretNeverInHTML`, `TestUIRelaxedPolicyStaysOnThePage` |
 
 ## Casos
 
@@ -403,3 +403,19 @@ tira de alguém o que ele veio fazer.
 - **Dados**: a cor `#faf5ef`.
 - **Passos**: abrir a página; pintar um pixel branco com a cor calculada da barra por cima; ler o pixel.
 - **Resultado esperado**: vermelho > verde > azul, como no fundo do tema.
+
+### TestUIRelaxedPolicyStaysOnThePage — A política relaxada não atravessa a navegação no cliente (#341)
+
+- **Jornada**: segurança percebida. **Risco**: a permissão de uma página segue quem navega para as outras, ou a página que pediu não a recebe.
+- **Pré-condições**: `/fluxos/nav` e `/fluxos/nav/wasm` com a mesma região `ui.Navigate`; só a segunda chama `c.AllowWasm()`.
+- **Dados**: o menor módulo WebAssembly válido (8 bytes).
+- **Passos**: compilar em `/fluxos/nav`; clicar no link para a página com wasm; compilar; voltar pelo link; compilar.
+- **Resultado esperado**: recusado, aceito, recusado.
+
+### TestUIIsolatedPageRunsWorkerAndWasm — A tela cheia roda worker e WebAssembly isolada (#341)
+
+- **Jornada**: interação rica. **Risco**: o jogo não abre: o navegador não inicia o worker de uma página isolada quando o arquivo dele não traz o próprio cabeçalho.
+- **Pré-condições**: `examples/blog` em produção, com `/tela-sim.js` em `Config.Workers`.
+- **Dados**: `tela.wasm`, uma soma.
+- **Passos**: abrir `/tela`; esperar o worker responder.
+- **Resultado esperado**: `crossOriginIsolated` verdadeiro na página e no worker; o canvas no lugar da reserva; nenhuma recusa da CSP.

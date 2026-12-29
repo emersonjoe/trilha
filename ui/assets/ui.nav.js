@@ -65,7 +65,7 @@
       const hit = !init.method && await take(url);
       if (hit) ({ res, html } = hit);
       else res = await fetch(url, { credentials: "same-origin", signal: me.signal, ...init, headers: { Accept: "text/html" } });
-      if (res.status >= 500 || !isHTML(res) || !sameOrigin(res.url)) return { r: "navigate", res };
+      if (res.status >= 500 || !isHTML(res) || !sameOrigin(res.url) || res.headers.get("Trilha-Reload")) return { r: "navigate", res };
       doc = new DOMParser().parseFromString(html ?? await res.text(), "text/html");
       const next = doc.getElementById(id);
       if (!next) return { r: "navigate", res, doc }; // the page is shaped differently: navigate for real

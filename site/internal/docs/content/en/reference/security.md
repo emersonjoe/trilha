@@ -13,6 +13,8 @@ description: Complete configuration of headers, proxies, rate limiting, signed c
 | `HSTS` | `max-age=31536000; includeSubDomains` (HTTPS only) | `Strict-Transport-Security` |
 | `PermissionsPolicy` | `camera=(), microphone=(), geolocation=(), payment=(), usb=()` | `Permissions-Policy` |
 | `COOP` | `same-origin` | `Cross-Origin-Opener-Policy` |
+| `COEP` | — (not sent) | `Cross-Origin-Embedder-Policy` |
+| `CORP` | — (not sent) | `Cross-Origin-Resource-Policy` |
 | `FrameOptions` | `DENY` | `X-Frame-Options` |
 | `Referrer` | `strict-origin-when-cross-origin` | `Referrer-Policy` |
 
@@ -42,6 +44,39 @@ a.Security().CSPRemove = map[string][]string{"style-src": {"'unsafe-inline'"}, "
 
 A directive with nothing left becomes `'none'`. Both are ignored when `CSP` is set: a policy
 written by hand is the whole policy.
+
+### Relaxing one page
+
+A page with a canvas, workers or WebAssembly needs what the default policy refuses, and the rest
+of the site does not. Each call changes the response it is made in, and nothing else:
+
+| Call | Adds |
+|---|---|
+| `c.AllowWasm()` | `'wasm-unsafe-eval'` to `script-src` |
+| `c.AllowBlobWorkers()` | `blob:` to `worker-src` — only for a library that builds its worker from a blob |
+| `c.AllowBlobImages()` | `blob:` to `img-src` and `connect-src` |
+| `c.CrossOriginIsolate()` | COOP `same-origin` and COEP `require-corp`: `SharedArrayBuffer`, precise timers |
+
+They edit the policy the response already carries, so they work over a `Security.CSP` of your own
+too. A directive the policy lacks is written from the one the browser would fall back to: nothing
+allowed before stops being allowed. Call them in `Page`; after the response started there is no
+header left to change, and the log says so.
+
+A worker that is a file of `public/` needs no call — `script-src 'self'` covers it. What it does
+need is a policy **of its own**: a worker does not inherit the page's. Without this, a worker that
+compiles WebAssembly is refused even when the page may, and an isolated page cannot start a worker
+at all:
+
+```go
+cfg.Workers = map[string]trilha.WorkerPolicy{
+	"/sim.js":              {Isolated: true, Wasm: true},
+	"/assets/*.worker.js":  {Isolated: true}, // path.Match: * stops at a slash
+}
+```
+
+The policy belongs to the document, not to the address. A link inside a `ui.Navigate` region loads
+a relaxed page for real, and `ui.NavigateScript` renders nothing on that page, so whoever leaves
+does not take the relaxation along.
 
 ### When the response belongs to a host
 

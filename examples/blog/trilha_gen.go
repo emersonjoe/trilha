@@ -48,6 +48,7 @@ import (
 	app_tarefas "github.com/emersonjoe/trilha/examples/blog/app/tarefas"
 	app_tarefas_id_ "github.com/emersonjoe/trilha/examples/blog/app/tarefas/id_"
 	app_tarefas_tentar "github.com/emersonjoe/trilha/examples/blog/app/tarefas/tentar"
+	app_tela "github.com/emersonjoe/trilha/examples/blog/app/tela"
 	app_webhooks "github.com/emersonjoe/trilha/examples/blog/app/webhooks"
 )
 
@@ -334,6 +335,12 @@ func newApp() *trilha.App {
 	a.Register(trilha.Route{
 		Pattern:     "/tarefas/{id}",
 		Page:        app_tarefas_id_.Page,
+		Layouts:     []trilha.LayoutFunc{app.Layout},
+		Middlewares: []trilha.MiddlewareFunc{app.Middleware},
+	})
+	a.Register(trilha.Route{
+		Pattern:     "/tela",
+		Page:        app_tela.Page,
 		Layouts:     []trilha.LayoutFunc{app.Layout},
 		Middlewares: []trilha.MiddlewareFunc{app.Middleware},
 	})

@@ -101,6 +101,11 @@ func (a *App) assetVersion(name string) string {
 	if _, err := io.Copy(h, f); err != nil {
 		return ""
 	}
+	// The headers of a declared worker travel with the cached file, so changing
+	// its policy has to change its address too, or a browser keeps the old one.
+	if p := a.workerPolicy(name); p != (WorkerPolicy{}) {
+		fmt.Fprintf(h, "%v", p)
+	}
 	// Content identity, not a signature: 32 bits are plenty to tell two
 	// versions of the same file apart, and short URLs read better.
 	e = assetVersion{v: fmt.Sprintf("%08x", uint32(h.Sum64())), mod: st.ModTime(), size: st.Size()}

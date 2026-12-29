@@ -390,8 +390,13 @@ func PrefetchTTL(ms int) h.Node { return h.Data("trilha-prefetch-ttl", strconv.I
 
 // NavigateScript loads ui.nav.js, the behavior behind Navigate. Put it once,
 // in the layout of the area that uses it — the kit's Head does not load it, so
-// an app without client navigation does not download it.
+// an app without client navigation does not download it. It renders nothing on
+// a page that relaxed its own policy (Ctx.AllowWasm and the others): the links
+// of that page load for real, so the relaxation ends with it.
 func NavigateScript(c *trilha.Ctx) h.Node {
+	if c.Writer().Header().Get("Trilha-Reload") != "" {
+		return h.Group()
+	}
 	return h.Script(h.Src(c.Asset("/ui.nav.js")), h.Defer())
 }
 

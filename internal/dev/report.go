@@ -42,6 +42,11 @@ func (s *Server) cspReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, v := range parseCSP(body) {
+		if v.directive == "cross-origin-embedder-policy" {
+			fmt.Fprintf(s.Out, "⚠ COEP refused %s\n  at %s — an isolated page (Ctx.CrossOriginIsolate) loads from another origin only what sends Cross-Origin-Resource-Policy or CORS headers: serve it from public/. A worker of yours needs Config.Workers{%q: {Isolated: true}}\n",
+				or(v.blocked, "(no address)"), or(v.page, "?"), or(path(v.blocked), "/worker.js"))
+			continue
+		}
 		fix := fixes[v.directive]
 		if fix == "" {
 			fix = "allow it in Security.CSPExtra, or stop asking the browser for it"
@@ -86,6 +91,10 @@ func parseCSP(body []byte) []violation {
 	}
 	out := make([]violation, 0, len(many))
 	for _, m := range many {
+		if m.Type == "coep" {
+			out = append(out, violation{directive: "cross-origin-embedder-policy", blocked: m.Body.Blocked, page: path(m.URL)})
+			continue
+		}
 		if m.Type != "" && m.Type != "csp-violation" {
 			continue
 		}

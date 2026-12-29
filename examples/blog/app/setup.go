@@ -63,6 +63,9 @@ func Config(cfg *trilha.Config) error {
 	cfg.LogRequest = func(c *trilha.Ctx, status int, _ time.Duration) bool {
 		return status >= 400 || c.Pattern() != ""
 	}
+	// O worker de /tela é um documento à parte: não herda a política da página
+	// que o iniciou, então o que ele pode é dito aqui (#341).
+	cfg.Workers = map[string]trilha.WorkerPolicy{"/tela-sim.js": {Isolated: true, Wasm: true}}
 	// A /api é chamada pelo painel que mora em outro endereço. A lista é
 	// exata: subdomínio curinga é onde o CORS costuma vazar. Sem credencial,
 	// porque o painel manda token no cabeçalho, não cookie.

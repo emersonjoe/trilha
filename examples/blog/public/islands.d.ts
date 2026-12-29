@@ -23,10 +23,20 @@ export interface OrdemProps {
   ordem: string[];
 }
 
+/**
+ * TelaProps leva à ilha os endereços com a versão do conteúdo: um endereço
+ * escrito dentro do .js não passa pelo c.Asset.
+ */
+export interface TelaProps {
+  worker: string;
+  wasm: string;
+}
+
 /** The props of each island, by the module path given to c.Island. */
 export interface TrilhaIslandProps {
   "/ilha-editor.js": EditorProps;
   "/ilha-ordem.js": OrdemProps;
+  "/tela.js": TelaProps;
 }
 
 /** The error island.get, island.post and island.send throw when the route said no. */

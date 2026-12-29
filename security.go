@@ -36,6 +36,16 @@ type Security struct {
 	PermissionsPolicy string
 	// COOP is Cross-Origin-Opener-Policy.
 	COOP string
+	// COEP is Cross-Origin-Embedder-Policy, on every response. Empty sends
+	// none: it makes the browser refuse images and scripts of origins that did
+	// not opt in, so it is for a site that is isolated as a whole. For one
+	// page, Ctx.CrossOriginIsolate.
+	COEP string
+	// CORP is Cross-Origin-Resource-Policy, on every response, public/
+	// included: "same-origin" keeps other sites from embedding what this one
+	// serves. Empty sends none, because an app's logo in somebody else's page
+	// or a preview image in a chat are embeds too.
+	CORP string
 	// FrameOptions is X-Frame-Options.
 	FrameOptions string
 	// Referrer is Referrer-Policy.
@@ -152,6 +162,12 @@ func (a *App) applySecurity(c *Ctx) {
 	}
 	if v := pick(s.COOP, defaultCOOP); v != "" {
 		h.Set("Cross-Origin-Opener-Policy", v)
+	}
+	if v := pick(s.COEP, ""); v != "" {
+		h.Set("Cross-Origin-Embedder-Policy", v)
+	}
+	if v := pick(s.CORP, ""); v != "" {
+		h.Set("Cross-Origin-Resource-Policy", v)
 	}
 	if v := s.csp(c.Nonce()); v != "" {
 		// In dev the browser has somebody to tell: trilha dev answers at
