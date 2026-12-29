@@ -53,6 +53,7 @@ jobs:
           cache: false
       - run: make test-otel
       - run: make test-realtime
+      - run: make test-bundle
       - name: Remove job caches
         if: always() && runner.environment == 'self-hosted'
         run: |

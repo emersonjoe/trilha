@@ -128,9 +128,19 @@ another by a relative path — `import { step } from "./engine.js"` — would lo
 browser resolves `./engine.js` against the module's URL and asks for it without the version.
 A page with islands therefore carries an import map, written before any script, that maps
 every module the islands reach through relative or root imports (`./`, `../`, `/`) in
-`public/` to its versioned URL. Nothing changes in the module; a bare import
-(`import x from "preact"`) is left alone, and a `trilha vendor` file is imported by its path
-like any other. An island that arrives in a fragment on a page that had none gets no map —
+`public/` to its versioned URL. Nothing changes in the module, and a dynamic
+`import("./light.js")` counts as long as the path is written there. A bare import
+(`import x from "preact"`) goes where `Config.ImportMap` says, for a file of `trilha vendor`
+or another address, and is left alone when it says nothing:
+
+```go
+cfg.ImportMap = map[string]string{
+	"three":         "/vendor/three.js",
+	"three/addons/": "/vendor/three-addons/", // a folder, both sides ending in a slash
+}
+```
+
+The map does not reach a worker. An island that arrives in a fragment on a page that had none gets no map —
 its own module is still versioned, its imports are not.
 
 ### The types the module sees

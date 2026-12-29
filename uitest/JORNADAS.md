@@ -31,7 +31,7 @@ tira de alguém o que ele veio fazer.
 | Preencher e salvar um formulário | dado perdido, gravado duas vezes, ou erro sem saber onde | `TestUIAsyncForm422Focus`, `TestUIBillingScreens`, `TestUINotifyPreferences`, `TestUISwapPostOnce`, `TestUISwapFollowsRedirect`, `TestUISwapRedirectReload`, `TestUISwapFollowFallsBack`, `TestUIRegionFormsNavigate`, `TestUIRegionForm422`, `TestUIComboboxLoadsOnDemand` |
 | Navegar e listar | a tela mostra outra coisa que a barra de endereço; a página chega morta ou muda | `TestUIFragmentSwap`, `TestUIPaginationKeyboard`, `TestUIClientNavFocus`, `TestUIClientNavRunsRegionScripts`, `TestUIBeforeSwapEvent`, `TestUIClientNavAnnounces`, `TestUIClientNavFocusRegion`, `TestUISwapNewestClickWins`, `TestUIRegionLinkRedirect`, `TestUIServerDeclaresURL`, `TestUIPrefetchOnIntent`, `TestUIPrefetchNeedsIntent`, `TestUIPrefetchExpires`, `TestUIPrefetchSaveData`, `TestUIPrefetchRedirectNotKept`, `TestUIAppLinkColourBeatsTheKitBase` |
 | Enviar arquivo | arquivo perdido sem aviso | `TestUIUploadProgress`, `TestUIUploadFollowsRedirect` |
-| Interação rica | componente morto na tela; painel que perde o lugar na lista | `TestUIIslandHydrates`, `TestUIPollKeepsUnchangedFragment`, `TestUIIslandImportIsVersioned`, `TestUIIslandPostRedirects`, `TestUITooltipKeyboard`, `TestUISheetOpensOnDemand`, `TestUISheetSurvivesNavigation`, `TestUISheetEscapeRestoresFocus`, `TestUISheetOnPhone`, `TestUIDialogLoadsOnDemand`, `TestUIChatStreamsWithoutLayoutPerToken`, `TestUIIslandsShareOneObserver`, `TestUIHiddenBeatsTheKitDisplay`, `TestUIHeaderKeepsTheBackgroundHue`, `TestUIIsolatedPageRunsWorkerAndWasm`, `TestUIWebSocketUnderTheDefaultPolicy` |
+| Interação rica | componente morto na tela; painel que perde o lugar na lista | `TestUIIslandHydrates`, `TestUIPollKeepsUnchangedFragment`, `TestUIIslandImportIsVersioned`, `TestUIIslandPostRedirects`, `TestUITooltipKeyboard`, `TestUISheetOpensOnDemand`, `TestUISheetSurvivesNavigation`, `TestUISheetEscapeRestoresFocus`, `TestUISheetOnPhone`, `TestUIDialogLoadsOnDemand`, `TestUIChatStreamsWithoutLayoutPerToken`, `TestUIIslandsShareOneObserver`, `TestUIHiddenBeatsTheKitDisplay`, `TestUIHeaderKeepsTheBackgroundHue`, `TestUIIsolatedPageRunsWorkerAndWasm`, `TestUIWebSocketUnderTheDefaultPolicy`, `TestUIBundledIslandLoadsItsPieces` |
 | Segurança percebida | script injetado roda; segredo vaza | `TestUISecurityEveryScreen`, `TestUISecretNeverInHTML`, `TestUIRelaxedPolicyStaysOnThePage` |
 
 ## Casos
@@ -427,3 +427,11 @@ tira de alguém o que ele veio fazer.
 - **Dados**: jogador "ana", sala `central`.
 - **Passos**: escrever o nome; entrar; esperar os quadros.
 - **Resultado esperado**: "1 na arena"; o passo da simulação passa de 30; nenhuma recusa da CSP.
+
+### TestUIBundledIslandLoadsItsPieces — A ilha com pacote do npm abre inteira e na versão certa (#338)
+
+- **Jornada**: interação rica. **Risco**: um pedaço chega sem versão e, depois de um deploy, a página nova roda metade do código velho; ou a cena fica morta sem dizer por quê.
+- **Pré-condições**: `examples/ilha-empacotada` em produção, com o `public/islands/` commitado e sem node.
+- **Dados**: um cubo do three.js.
+- **Passos**: abrir a página; conferir que a luz não foi baixada; apertar "Pôr luz". No motor sem WebGL, ler o aviso.
+- **Resultado esperado**: "Com luz.", com o pedaço baixado só no clique; todo arquivo de `/islands/` com `?v=`; nenhuma recusa da CSP. Sem WebGL, o aviso no lugar da cena.

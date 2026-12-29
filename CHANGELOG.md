@@ -3,6 +3,35 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); semantic
 versioning. This file is written in English only.
 
+## 0.174.0 — 2026-12-29
+
+An island with an npm package inside, and still one binary (spec 200, #338).
+
+### Added
+
+- **`trilha islands build` runs your bundler.** With a `build` script in `islands/package.json`,
+  whatever it writes to the folder in `TRILHA_OUT` becomes `public/islands/`. esbuild, Vite or
+  another: Trilha brings none and chooses none. `trilha dev` follows it with the `watch` script.
+- **`islands/bundle.lock`** records the sources and every file of the bundle, so `trilha check` and
+  `islands build --check` tell an old or edited bundle without running JavaScript.
+- `"trilha": {"maxGzipKB": 200}` in `islands/package.json` is a size budget per island, checked by
+  `trilha check`.
+- **`Config.ImportMap`** resolves the bare imports of the islands (`import … from "three"`) to a
+  file of `trilha vendor`, with its version, or to another address.
+- Cookbook: an npm package inside an island; `examples/ilha-empacotada` runs it with three.js.
+
+### Changed
+
+- `trilha build`, `dev` and `islands build` run the `build` script of `islands/package.json` when
+  there is one. A project that already had that script for something else has to make it write to
+  `TRILHA_OUT`, or rename it. `public/islands/` is replaced whole; the first build refuses to touch
+  a folder that has files it did not write.
+
+### Fixed
+
+- The import map of a page with islands now sees imports as a minifier writes them:
+  `import"./x.js"` and an `import()` between backticks. They were served without the version.
+
 ## 0.173.0 — 2026-12-29
 
 Real time: a guarded WebSocket, rooms, and services that live with the app (spec 199, #339, #340).

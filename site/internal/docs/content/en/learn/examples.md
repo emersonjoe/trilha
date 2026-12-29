@@ -21,6 +21,7 @@ The code is the same Trilha you read about in English here; only the words diffe
 | Complex | `examples/orcamento` | tree-shaped domain (chart of accounts), aggregation, drill-down through a dynamic route, nested and recursive components, dialog with a form, period filter, CSV |
 | SSO | `examples/sso` | OpenID Connect login with Entra ID or Keycloak, protected area, required role, federated logout |
 | Real time | `examples/tempo-real` | a small game over WebSocket: `Ctx.Socket`, the `room` package, a loop at 30 steps a second and the way out; it has a `go.mod` of its own, because the WebSocket library is the app's |
+| Bundled island | `examples/ilha-empacotada` | an npm package inside an island: three.js bundled by esbuild, a chunk that loads on demand, the output committed; see [the recipe](/cookbook/bundled-island) |
 | Login of your own | `examples/local-login` | session without a provider (`auth.Sessions`, PBKDF2); the two ways to an API that already exists — `Config.Upstreams` forwarding `/api/` for what the browser fetches, and a screen rendered on the server through the client `trilha client` generates — both carrying the session's credential and never the browser's |
 | AI | `examples/assistente` | streaming chat, agent with tools, handoff, MCP server |
 

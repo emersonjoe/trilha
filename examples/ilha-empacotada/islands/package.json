@@ -1,0 +1,11 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && node build.mjs",
+    "watch": "node build.mjs --watch"
+  },
+  "dependencies": { "three": "0.182.0" },
+  "devDependencies": { "@types/three": "0.182.0", "esbuild": "0.27.2", "typescript": "5.9.3" },
+  "trilha": { "maxGzipKB": 200 }
+}

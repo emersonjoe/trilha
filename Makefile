@@ -1,4 +1,4 @@
-.PHONY: test test-otel test-realtime test-ui test-ui-install test-ui-a test-sql vet fmt security example dev-example golden api reload race fuzz fuzz-long bench bench-results bench-agent bench-agent-agents bench-agent-dry bench-agent-measure bench-agent-verify release spec-status
+.PHONY: test test-otel test-realtime test-bundle test-ui test-ui-install test-ui-a test-sql vet fmt security example dev-example golden api reload race fuzz fuzz-long bench bench-results bench-agent bench-agent-agents bench-agent-dry bench-agent-measure bench-agent-verify release spec-status
 
 GOVULNCHECK_VERSION ?= v1.1.4
 SECURITY_GO_VERSION ?= go1.26.12
@@ -25,6 +25,12 @@ test-otel:
 test-realtime:
 	test -z "$$(gofmt -l examples/tempo-real)"
 	cd examples/tempo-real && go vet ./... && go test -race -count=1 ./...
+
+# O exemplo da ilha empacotada, com o public/islands/ que está commitado: não
+# usa node. O portão do trilha check confere o pacote com o lock e com as fontes.
+test-bundle:
+	test -z "$$(gofmt -l examples/ilha-empacotada)"
+	cd examples/ilha-empacotada && go vet ./... && go test -count=1 ./... && go run github.com/emersonjoe/trilha/cmd/trilha islands build --check
 
 # Testes de UI, camada A (spec 164): o HTML servido, sem navegador — retrato
 # normalizado, token CSRF, nonce, cookies, foco do 422. Já roda dentro do

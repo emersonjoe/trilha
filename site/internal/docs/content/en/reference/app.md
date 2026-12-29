@@ -24,6 +24,7 @@ type Config struct {
 	Secret, PreviousSecret []byte // TRILHA_SECRET, TRILHA_SECRET_PREVIOUS (or their _FILE)
 	Timeouts     Timeouts     // http.Server limits (trilha.NoTimeout disables one)
 	StaticCacheControl string // Cache-Control of static files in prod ("public, max-age=3600")
+	ImportMap    map[string]string // bare imports of the islands: {"three": "/vendor/three.js"}
 	Compression  Compression  // gzip of text responses (zero value = on)
 	StaticHeaders func(name string, hdr http.Header) // headers per static file
 	LogRequest   func(c *Ctx, status int, dur time.Duration) bool // nil logs every request
@@ -54,7 +55,7 @@ value is read:
 
 | Fields | Read at | `Config` | `Setup` (via `a.Config()`) |
 |---|---|---|---|
-| `Security`, `Public`, `MaxBodyBytes`, `MaxFormMemory`, `CSRFForAPI`, `BasePath`, `OnSecurityEvent`, `StaticCacheControl`, `StaticHeaders`, `Compression`, `OnRequest` | every request | ✓ | ✓ |
+| `Security`, `Public`, `MaxBodyBytes`, `MaxFormMemory`, `CSRFForAPI`, `BasePath`, `OnSecurityEvent`, `StaticCacheControl`, `StaticHeaders`, `ImportMap`, `Compression`, `OnRequest` | every request | ✓ | ✓ |
 | `Logger`, `Secret`/`PreviousSecret`, `RateLimit`, `TrustedProxies`, `CORS`, `Upstreams` | derived in `New` and **reapplied** when serving starts (`ListenAndServe`, `Handler`, `Export`) | ✓ | ✓ |
 | `Addr`, `Timeouts` | `ListenAndServe` | ✓ | ✓ |
 | `Env` | `New` (ephemeral key in dev) and per request | ✓ | partial |

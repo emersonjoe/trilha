@@ -138,3 +138,30 @@ func TestUIWebSocketUnderTheDefaultPolicy(t *testing.T) {
 		}
 	})
 }
+
+// An island bundled from npm: the page fetches every piece with the version of
+// its content, the one behind import() only when somebody asks, and all of it
+// passes the default policy (#338). An engine without WebGL has to say so.
+func TestUIBundledIslandLoadsItsPieces(t *testing.T) {
+	uitest.RequireBrowsers(t)
+	uitest.RunWith(t, "../examples/ilha-empacotada", uitest.Config{Env: env}, func(s *uitest.Session) {
+		s.Navigate("/")
+		s.WaitJS("the island mounted", `!document.querySelector("[data-estado]").textContent.includes("JavaScript")`)
+		const pieces = `performance.getEntriesByType("resource").map((e) => e.name).filter((n) => n.includes("/islands/"))`
+		s.WaitJS("the light is not fetched yet", `!`+pieces+`.some((n) => n.includes("/luz-"))`)
+		var draws bool
+		s.Eval(`!document.querySelector("canvas").hidden`, &draws)
+		if draws {
+			s.Click("button")
+			s.WantText("[data-estado]", "Com luz.")
+			s.WaitJS("the light came on demand", pieces+`.some((n) => n.includes("/luz-"))`)
+		} else {
+			s.WantText("[data-estado]", "Seu navegador não tem aceleração gráfica.")
+		}
+		s.WaitJS("every piece has its version", pieces+`.length > 1 && `+pieces+`.every((n) => n.includes("?v="))`)
+		if v := s.CSPViolations(); len(v) > 0 {
+			s.Fail(uitest.Failure{Step: "CSP", Want: "no violation", Got: strings.Join(v, "; "),
+				Fix: "a bundled island needs nothing beyond script-src 'self'"})
+		}
+	})
+}

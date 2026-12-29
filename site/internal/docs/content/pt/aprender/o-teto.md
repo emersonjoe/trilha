@@ -120,8 +120,9 @@ módulo os tipos das props, inclusive os que vêm de outros pacotes do módulo. 
 passou de um arquivo — um jogo, um editor, um motor — pode ser escrita em TypeScript: ponha
 as fontes e o `tsconfig.json` delas em `islands/`, e o `trilha islands build` compila com o
 `tsc` do próprio projeto para `public/`, onde a saída é commitada. O `trilha check` reprova
-quando `public/` não é o que `islands/` compila. Continua sem bundler: cada `.ts` vira um
-`.js`, importado pelo caminho.
+quando `public/` não é o que `islands/` compila. O kit não tem bundler: cada `.ts` vira um
+`.js`, importado pelo caminho. A ilha que precisa de um pacote do npm
+[traz o seu](/pt/receitas/ilha-empacotada).
 
 ## Desafio
 

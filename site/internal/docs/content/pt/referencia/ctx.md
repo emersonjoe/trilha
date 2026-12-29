@@ -129,8 +129,18 @@ caminho relativo — `import { passo } from "./motor.js"` — perderia isso: o n
 `./motor.js` a partir da URL do módulo e pede o arquivo sem a versão. Por isso a página com
 ilhas leva um import map, escrito antes de qualquer script, que leva cada módulo de `public/`
 alcançado pelas ilhas por import relativo ou da raiz (`./`, `../`, `/`) à URL versionada dele.
-Nada muda no módulo; o import nu (`import x from "preact"`) fica como está, e o arquivo do
-`trilha vendor` é importado pelo caminho como qualquer outro. A ilha que chega num fragmento,
+Nada muda no módulo, e o `import("./luz.js")` dinâmico conta, desde que o caminho esteja
+escrito ali. O import nu (`import x from "preact"`) vai para onde o `Config.ImportMap` diz —
+um arquivo do `trilha vendor` ou outro endereço — e fica como está quando ele não diz nada:
+
+```go
+cfg.ImportMap = map[string]string{
+	"three":         "/vendor/three.js",
+	"three/addons/": "/vendor/three-addons/", // uma pasta, com barra no fim dos dois lados
+}
+```
+
+O mapa não alcança um worker. A ilha que chega num fragmento,
 numa página que não tinha nenhuma, fica sem mapa — o módulo dela continua versionado, os
 imports dele não.
 

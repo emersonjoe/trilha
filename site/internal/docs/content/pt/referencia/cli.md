@@ -35,11 +35,11 @@ trilha version
 | `generate crud` | lê um struct e escreve tudo: lista, criar, editar, excluir, um store — em memória ou em SQL — e um teste |
 | `add` | escreve uma receita do framework no projeto: a trilha de auditoria, chaves de API, uma seção de configurações |
 | `dev` | `gen` + `go build` + executa o app em uma porta interna + proxy em `--addr` + recarga por SSE + inspetor de rotas em `/_trilha/routes`. O `--addr` padrão é `127.0.0.1:3000`, só nesta máquina: a porta serve páginas de erro com código-fonte, o inspetor de rotas e o `/_trilha/report`. `--addr :3000` abre para a rede (o celular no mesmo Wi-Fi, uma VM) e mostra um aviso; dentro de um container (`/.dockerenv`, `/run/.containerenv`, `KUBERNETES_SERVICE_HOST`) o padrão é `:3000`, para a porta publicada chegar nele |
-| `build` | `gen` + `go build -trimpath -ldflags="-s -w"` com `CGO_ENABLED=0` |
+| `build` | `gen` + o pacote das ilhas, se `islands/` mudou desde o último + `go build -trimpath -ldflags="-s -w"` com `CGO_ENABLED=0` |
 | `export` | `gen` + `go build` + executa com `TRILHA_EXPORT` para gerar HTML estático |
 | `openapi` | escreve o documento OpenAPI 3.1 das rotas de API (`-o -` na saída padrão) |
 | `routes` | imprime `MÉTODOS PADRÃO ORIGEM` para cada rota |
-| `islands build` | compila `islands/*.ts` para `public/` com o `tsc` do projeto; `--check` compara |
+| `islands build` | compila `islands/*.ts` para `public/` com o `tsc` do projeto, ou roda o empacotador do `islands/package.json`; `--check` compara |
 | `check` | o portão único: `gen`, `gofmt`, `vet`, `test`, `audit` e `openapi`, nesta ordem, parando na primeira falha |
 | `ctx` | o mapa do projeto — rotas, API, tipos, setup — numa leitura só, em Markdown ou JSON |
 | `audit` | checklist de segurança antes de publicar (veja [Segurança](/pt/referencia/seguranca)); entre as checagens, a rota que guarda módulo segurado por unidade — `auth.Grant("editar", auth.ScopeUnit)` — e nunca chama o `Requirement.In(c, unidade)` com a unidade do registro |
@@ -555,6 +555,34 @@ porque o `go build` não tem node: o `--check` (e o portão `islands` do `trilha
 roda no projeto com `islands/tsconfig.json`) reprova o arquivo diferente, o que falta e o que
 tem o cabeçalho mas cuja fonte sumiu.
 
+### Com um empacotador
+
+O `tsc` leva um arquivo a um arquivo, então ele não traz um pacote do npm. Quando o
+`islands/package.json` tem um script `build`, o `trilha islands build` roda esse script no lugar,
+com o gerenciador de pacotes cujo lockfile está lá. A Trilha não traz empacotador nem escolhe um: o
+script grava módulos ES na pasta da variável `TRILHA_OUT`, e essa pasta vira o `public/islands/`,
+**inteira**. Não guarde nada seu ali.
+
+```json
+{
+  "scripts": { "build": "node build.mjs", "watch": "node build.mjs --watch" },
+  "trilha": { "maxGzipKB": 200 }
+}
+```
+
+| Comando | O que faz com o pacote |
+|---|---|
+| `trilha islands build` | roda o `build`; uma falha deixa o `public/islands/` como estava |
+| `trilha islands build --check`, `trilha check` | compara `islands/` e `public/islands/` com o `islands/bundle.lock`; não roda JavaScript nem precisa de node |
+| `trilha check` | reprova também a ilha que passa do `maxGzipKB`: o módulo dela e o que ele importa estaticamente, comprimidos |
+| `trilha build` | roda o `build` só quando a conferência reprovaria |
+| `trilha dev` | constrói se estiver velho e depois roda o `watch`; sem esse script, o `build` a cada mudança |
+
+Commite o `public/islands/` e o `islands/bundle.lock`. O lock diz que o pacote é o que saiu dessas
+fontes na máquina de alguém; não prova o que o empacotador fez lá. Para provar, rode `npm ci` e
+`trilha islands build` na CI e reprove se houver `git diff`. Instalar os pacotes é sempre com você.
+A receita está em [Um pacote do npm dentro de uma ilha](/pt/receitas/ilha-empacotada).
+
 ## trilha migrate
 
 Lê um projeto Next.js e grava as duas coisas mecânicas de uma migração: a árvore de pastas do
@@ -721,7 +749,7 @@ O que é deduzido e as diretivas `openapi:` estão em [APIs](/pt/aprender/api#do
 ## trilha check
 
 Oito portões num comando, na ordem que falha mais barato primeiro: `gen`, `islands` (só se o
-projeto tem `islands/tsconfig.json`; veja o [islands build](#trilha-islands-build)), `gofmt`, `vet`,
+projeto tem `islands/tsconfig.json` ou um pacote; veja o [islands build](#trilha-islands-build)), `gofmt`, `vet`,
 `test`, `audit` (sem a varredura de vulnerabilidades, que precisa de rede), `openapi` (só se o
 projeto guarda o documento — o `openapi.json` da raiz e cada cópia dentro de `app/`, como a
 que [`mcp.FromRoutes`](/pt/referencia/mcp#a-sua-api-como-ferramentas) embute) e `i18n` (só se

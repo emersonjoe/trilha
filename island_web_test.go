@@ -141,3 +141,44 @@ func TestIslandImportsAreVersioned(t *testing.T) {
 		t.Error("a fragment got an import map: it can only go in a document's head")
 	}
 }
+
+// #338 — what a bundler writes: imports with no space, a chunk behind an
+// import(), and bare names that Config.ImportMap resolves.
+func TestBundledAndVendoredImportsAreVersioned(t *testing.T) {
+	a := redirectingIslandApp(t, fstest.MapFS{
+		"islands/jogo.js":             {Data: []byte("import{a as r}from\"./chunk-A.js\";import\"./efeito.js\";var f=()=>import(\"./tarde-B.js\"),g=()=>import(`./crase-C.js`);export{r as default};")},
+		"islands/chunk-A.js":          {Data: []byte(`import*as T from"three";import{O}from"three/addons/controls/O.js";export var a=T;`)},
+		"islands/efeito.js":           {Data: []byte(`import"react";import"nowhere";`)},
+		"islands/tarde-B.js":          {Data: []byte(`export{}`)},
+		"islands/crase-C.js":          {Data: []byte(`import"./so-daqui.js"`)}, // Vite 8 writes import() with backticks
+		"islands/so-daqui.js":         {Data: []byte(`export{}`)},
+		"vendor/three.js":             {Data: []byte(`export*from"./three.core.js"`)},
+		"vendor/three.core.js":        {Data: []byte(`export const R=1`)},
+		"vendor/addons/controls/O.js": {Data: []byte(`export const O=1`)},
+	})
+	a.Config().ImportMap = map[string]string{
+		"three": "/vendor/three.js", "three/addons/": "/vendor/addons/", "react": "https://esm.example/react", "nowhere": "/vendor/nope.js",
+	}
+	a.Register(Route{Pattern: "/jogo", Page: func(c *Ctx) (h.Node, error) {
+		return h.Html(h.Head(), h.Body(c.Island("/islands/jogo.js", nil))), nil
+	}})
+	body := get(t, a, "GET", "/jogo", "", nil).Body.String()
+	for from, to := range map[string]string{
+		"/islands/chunk-A.js":        a.Asset("/islands/chunk-A.js"),
+		"/islands/efeito.js":         a.Asset("/islands/efeito.js"),
+		"/islands/tarde-B.js":        a.Asset("/islands/tarde-B.js"),
+		"/islands/crase-C.js":        a.Asset("/islands/crase-C.js"),
+		"/islands/so-daqui.js":       a.Asset("/islands/so-daqui.js"),
+		"three":                      a.Asset("/vendor/three.js"),
+		"/vendor/three.core.js":      a.Asset("/vendor/three.core.js"),
+		"three/addons/controls/O.js": a.Asset("/vendor/addons/controls/O.js"),
+		"react":                      "https://esm.example/react",
+	} {
+		if !strings.Contains(body, `"`+from+`":"`+to+`"`) {
+			t.Errorf("%s does not go to %s:\n%s", from, to, body)
+		}
+	}
+	if strings.Contains(body, "nowhere") {
+		t.Errorf("a name whose file does not exist is in the map:\n%s", body)
+	}
+}

@@ -24,6 +24,7 @@ type Config struct {
 	Secret, PreviousSecret []byte // TRILHA_SECRET, TRILHA_SECRET_PREVIOUS (ou os _FILE)
 	Timeouts     Timeouts     // limites do http.Server (trilha.NoTimeout desliga um)
 	StaticCacheControl string // Cache-Control dos estáticos em prod ("public, max-age=3600")
+	ImportMap    map[string]string // imports nus das ilhas: {"three": "/vendor/three.js"}
 	Compression  Compression  // gzip das respostas de texto (valor zero = ligado)
 	StaticHeaders func(name string, hdr http.Header) // cabeçalhos por arquivo estático
 	LogRequest   func(c *Ctx, status int, dur time.Duration) bool // nil loga todas
@@ -54,7 +55,7 @@ só *quando* o valor é lido:
 
 | Campos | Lidos em | `Config` | `Setup` (via `a.Config()`) |
 |---|---|---|---|
-| `Security`, `Public`, `MaxBodyBytes`, `MaxFormMemory`, `CSRFForAPI`, `BasePath`, `OnSecurityEvent`, `StaticCacheControl`, `StaticHeaders`, `Compression`, `OnRequest` | a cada requisição | ✓ | ✓ |
+| `Security`, `Public`, `MaxBodyBytes`, `MaxFormMemory`, `CSRFForAPI`, `BasePath`, `OnSecurityEvent`, `StaticCacheControl`, `StaticHeaders`, `ImportMap`, `Compression`, `OnRequest` | a cada requisição | ✓ | ✓ |
 | `Logger`, `Secret`/`PreviousSecret`, `RateLimit`, `TrustedProxies`, `CORS`, `Upstreams` | derivados em `New` e **reaplicados** ao começar a servir (`ListenAndServe`, `Handler`, `Export`) | ✓ | ✓ |
 | `Addr`, `Timeouts` | `ListenAndServe` | ✓ | ✓ |
 | `Env` | `New` (chave efêmera em dev) e por requisição | ✓ | parcial |

@@ -35,11 +35,11 @@ trilha version
 | `generate crud` | reads a struct and writes the whole thing: listing, create, edit, delete, a store — in memory or in SQL — and a test |
 | `add` | writes a framework recipe into the project: the audit trail, API keys, a settings section |
 | `dev` | `gen` + `go build` + runs the app on an internal port + proxy on `--addr` + reload over SSE + route inspector on `/_trilha/routes`. `--addr` defaults to `127.0.0.1:3000`, this machine only: the port serves error pages with source, the route inspector and `/_trilha/report`. `--addr :3000` opens it to the network (a phone on the same Wi-Fi, a VM) and prints a warning; inside a container (`/.dockerenv`, `/run/.containerenv`, `KUBERNETES_SERVICE_HOST`) the default is `:3000`, so the published port reaches it |
-| `build` | `gen` + `go build -trimpath -ldflags="-s -w"` with `CGO_ENABLED=0` |
+| `build` | `gen` + the island bundle, if `islands/` changed since the last one + `go build -trimpath -ldflags="-s -w"` with `CGO_ENABLED=0` |
 | `export` | `gen` + `go build` + runs with `TRILHA_EXPORT` to produce static HTML |
 | `openapi` | writes the OpenAPI 3.1 document of the API routes (`-o -` to stdout) |
 | `routes` | prints `METHODS PATTERN SOURCE` for each route |
-| `islands build` | compiles `islands/*.ts` into `public/` with the project's `tsc`; `--check` compares |
+| `islands build` | compiles `islands/*.ts` into `public/` with the project's `tsc`, or runs the bundler of `islands/package.json`; `--check` compares |
 | `check` | the single gate: `gen`, `gofmt`, `vet`, `test`, `audit` and `openapi`, in that order, stopping at the first failure |
 | `ctx` | the map of the project — routes, API, types, setup — in one read, as Markdown or JSON |
 | `audit` | security checklist before publishing (see [Security](/reference/security)); among the checks, a route that guards a module held by unit — `auth.Grant("edit", auth.ScopeUnit)` — and never calls `Requirement.In(c, unit)` with the record's unit |
@@ -560,6 +560,34 @@ because `go build` has no node: `--check` (and the `islands` gate of `trilha che
 only in a project with `islands/tsconfig.json`) fails on a file that differs, one that is
 missing, and one that carries the banner but whose source is gone.
 
+### With a bundler
+
+`tsc` turns one file into one file, so it does not bring an npm package. When
+`islands/package.json` has a `build` script, `trilha islands build` runs that script instead, with
+the package manager whose lockfile is there. Trilha brings no bundler and does not choose one: the
+script writes ES modules to the folder in the `TRILHA_OUT` variable, and that folder becomes
+`public/islands/`, **whole**. Keep nothing of your own in it.
+
+```json
+{
+  "scripts": { "build": "node build.mjs", "watch": "node build.mjs --watch" },
+  "trilha": { "maxGzipKB": 200 }
+}
+```
+
+| Command | What it does with the bundle |
+|---|---|
+| `trilha islands build` | runs `build`; a failure leaves `public/islands/` as it was |
+| `trilha islands build --check`, `trilha check` | compares `islands/` and `public/islands/` with `islands/bundle.lock`; runs no JavaScript and needs no node |
+| `trilha check` | also fails when an island passes `maxGzipKB`: its module and what it imports statically, compressed |
+| `trilha build` | runs `build` only when the check would fail |
+| `trilha dev` | builds if it is out of date, then runs `watch`; without that script, `build` at every change |
+
+Commit `public/islands/` and `islands/bundle.lock`. The lock says the bundle is the one made from
+these sources on somebody's machine; it does not prove what the bundler did there. To prove it,
+run `npm ci` and `trilha islands build` in the CI and fail on a `git diff`. Installing the packages
+is always yours to do. The recipe is in [An npm package inside an island](/cookbook/bundled-island).
+
 ## trilha migrate
 
 Reads a Next.js project and writes the two things that are mechanical about a migration: the
@@ -724,7 +752,7 @@ What is deduced and the `openapi:` directives are in [APIs](/learn/api#the-opena
 ## trilha check
 
 Eight gates in one command, in the order that fails cheapest first: `gen`, `islands` (only
-if the project has `islands/tsconfig.json`; see [islands build](#trilha-islands-build)), `gofmt`, `vet`,
+if the project has `islands/tsconfig.json` or a bundle; see [islands build](#trilha-islands-build)), `gofmt`, `vet`,
 `test`, `audit` (without the vulnerability scan, which needs the network), `openapi` (only
 if the project keeps the document — the root `openapi.json` and every copy under `app/`, such
 as the one [`mcp.FromRoutes`](/reference/mcp#your-api-as-tools) embeds) and `i18n` (only if

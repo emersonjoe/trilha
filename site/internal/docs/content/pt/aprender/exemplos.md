@@ -20,6 +20,7 @@ mesma coisa para quem chega por lá.
 | Médio | `examples/cadastro` | formulário com regras: campos condicionais, validação no servidor com erros por campo, seleção dependente, aviso que some, layout responsivo |
 | Complexo | `examples/orcamento` | domínio em árvore (plano de contas), agregação, drill-down por rota dinâmica, componentes aninhados e recursivos, diálogo com formulário, filtro por período, CSV |
 | Tempo real | `examples/tempo-real` | um jogo pequeno por WebSocket: `Ctx.Socket`, o pacote `room`, um laço de 30 passos por segundo e a saída; tem `go.mod` próprio, porque a biblioteca de WebSocket é do app |
+| Ilha empacotada | `examples/ilha-empacotada` | um pacote do npm dentro de uma ilha: three.js empacotado pelo esbuild, um pedaço que só carrega quando pedem, a saída commitada; veja [a receita](/pt/receitas/ilha-empacotada) |
 | SSO | `examples/sso` | login OpenID Connect com Entra ID ou Keycloak, área protegida, papel exigido, logout federado |
 | Login próprio | `examples/local-login` | sessão sem provedor (`auth.Sessions`, PBKDF2); os dois caminhos até uma API que já existe — `Config.Upstreams` encaminhando `/api/` para o que o browser busca, e uma tela renderizada no servidor pelo cliente que o `trilha client` gera — os dois com a credencial da sessão e nunca a do browser |
 | IA | `examples/assistente` | chat em streaming, agente com ferramentas, handoff, servidor MCP |

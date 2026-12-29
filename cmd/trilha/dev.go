@@ -46,7 +46,22 @@ func cmdDev(args []string) error {
 			return err
 		},
 	}
-	return s.Run(ctx)
+	b, err := findBundle(p.Root)
+	if err != nil {
+		return err
+	}
+	if b == nil {
+		return s.Run(ctx)
+	}
+	// Beside the server and not before it: the pages come up with the last
+	// bundle while the new one is made.
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() { defer close(done); b.develop(ctx, os.Stdout) }()
+	err = s.Run(ctx)
+	cancel()
+	<-done
+	return err
 }
 
 // defaultDevAddr keeps the dev server on this machine. Its port serves what

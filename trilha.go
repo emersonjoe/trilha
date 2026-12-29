@@ -137,6 +137,12 @@ type Config struct {
 	// StaticCacheControl replaces the production Cache-Control of files in
 	// Public (default "public, max-age=3600"; dev always sends no-cache).
 	StaticCacheControl string
+	// ImportMap resolves the bare imports of the island modules, for a package
+	// pinned with trilha vendor: {"three": "/vendor/three.js"}. A name ending
+	// in a slash maps a folder: {"three/addons/": "/vendor/three-addons/"}. The
+	// address goes out with the version of the file, like the relative imports.
+	// Workers have no import map; bundle what they import.
+	ImportMap map[string]string
 	// Workers says what a worker script of Public may do, by path
 	// ("/sim.js") or pattern ("/assets/*.worker.js", as in path.Match). A
 	// worker does not inherit the policy of the page that started it: its own

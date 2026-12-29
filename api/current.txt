@@ -411,6 +411,7 @@ pkg trilha, type Config struct, DevReload string
 pkg trilha, type Config struct, Drafts DraftStore
 pkg trilha, type Config struct, Env Env
 pkg trilha, type Config struct, Idempotency IdempotencyStore
+pkg trilha, type Config struct, ImportMap map[string]string
 pkg trilha, type Config struct, Links LinkStore
 pkg trilha, type Config struct, Locale string
 pkg trilha, type Config struct, LocaleOf func(*Ctx) string
