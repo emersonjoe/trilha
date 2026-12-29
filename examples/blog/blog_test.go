@@ -209,8 +209,10 @@ func TestUS2_FormPostRedirectGetWithCSRF(t *testing.T) {
 	if _, ok := c.posts().Get("sem-token"); ok {
 		t.Fatal("handler ran without CSRF")
 	}
-	c.Get("/blog/novo").WantStatus(200).WantContains(`name="_csrf"`)
-	rec := c.postForm("/blog/novo", "titulo=Meu+Post&corpo=Texto")
+	// O formulário que a página tem, enviado como o navegador envia: o token
+	// sai do campo, não do cabeçalho (#337).
+	page := c.Get("/blog/novo").WantStatus(200)
+	rec := c.SubmitForm(page, "form[action=/blog/novo]", url.Values{"titulo": {"Meu Post"}, "corpo": {"Texto"}})
 	if rec.Code != 303 || rec.Header().Get("Location") != "/blog/meu-post" {
 		t.Fatalf("%d %s", rec.Code, rec.Header().Get("Location"))
 	}

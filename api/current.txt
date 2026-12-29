@@ -93,6 +93,7 @@ pkg trilha, func WithApp(*App) TestOption
 pkg trilha, func WithBody(string, string) TestOption
 pkg trilha, func WithCookie(string, string) TestOption
 pkg trilha, func WithForm(url.Values) TestOption
+pkg trilha, func WithFormCSRF() TestOption
 pkg trilha, func WithHeader(string, string) TestOption
 pkg trilha, func WithJSON(any) TestOption
 pkg trilha, func WithSigned(string, string) TestOption
@@ -269,6 +270,7 @@ pkg trilha, method (*TestClient) Get(string, ...TestOption) *TestResponse
 pkg trilha, method (*TestClient) PostForm(string, url.Values, ...TestOption) *TestResponse
 pkg trilha, method (*TestClient) PostJSON(string, any, ...TestOption) *TestResponse
 pkg trilha, method (*TestClient) Request(string, string, ...TestOption) *TestResponse
+pkg trilha, method (*TestClient) SubmitForm(*TestResponse, string, url.Values, ...TestOption) *TestResponse
 pkg trilha, method (*TestResponse) Cookie(string) *http.Cookie
 pkg trilha, method (*TestResponse) JSON(any) *TestResponse
 pkg trilha, method (*TestResponse) Snapshot() PageSnapshot

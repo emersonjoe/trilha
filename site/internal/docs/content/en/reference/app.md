@@ -462,12 +462,18 @@ func TestHome(t *testing.T) {
 | `TestPage(t, r Route, target string, opts ...TestOption) *TestResponse` | one page, with its layouts; `Node` comes filled in |
 | `NewTestClient(t, a *App) *TestClient` | the client with a cookie jar |
 | `(*TestClient) Request`, `Get(path)`, `PostForm(path, values)`, `PostJSON(path, v)` | the requests; `PostForm` carries the CSRF token of the jar and `PostJSON` marshals the value and sends it as `application/json` |
-| `TestOption` | `WithApp`, `WithHeader`, `WithCookie`, `WithSigned`, `WithForm`, `WithJSON`, `WithBody`, `WithoutCSRF` |
+| `(*TestClient) SubmitForm(res, sel, values, opts...)` | submits the form of a page already received, as the browser would: the fields its HTML carries, `values` over them, its own `action` and `method`, no CSRF header |
+| `TestOption` | `WithApp`, `WithHeader`, `WithCookie`, `WithSigned`, `WithForm`, `WithJSON`, `WithBody`, `WithFormCSRF`, `WithoutCSRF` |
 | `TestResponse` | `Node`, `WantStatus`, `WantContains`, `WantHeader`, `JSON(&v)`, `Cookie(name)`; embeds `*httptest.ResponseRecorder` |
 
 Every request carries the CSRF cookie and, on a method with a body, the matching
 `X-CSRF-Token` header: cookie and token come from the same client, which is exactly what
 double submit asks a browser for. `WithoutCSRF()` is how a test proves the refusal.
+
+That header is also what a plain `<form>` never sends, so `PostForm` passes on a page whose form
+lacks `trilha.CSRFInput(c)` and the browser gets 403. `SubmitForm` reads the form from the
+response and sends only what it carries; `WithFormCSRF()` does the same for a body you write:
+the cookie goes, the header does not.
 
 No `Want` assertion returns an `error` — in a test, the value of an error is stopping with the
 right message, so a failure prints the target, the status and the body. Anything the ready-made

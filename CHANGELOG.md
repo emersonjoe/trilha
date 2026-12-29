@@ -3,6 +3,31 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); semantic
 versioning. This file is written in English only.
 
+## 0.171.0 — 2026-12-29
+
+A page's own form in a test, and two fixes in the kit's stylesheet (spec 197, #335, #336, #337).
+
+### Added
+
+- **`TestClient.SubmitForm(res, sel, values)` submits the form the page really has** (#337): the
+  fields its HTML carries, your values over them, its own `action`, `method` and `enctype`, and no
+  `X-CSRF-Token` header. `PostForm` sends the token by header, so a form without
+  `trilha.CSRFInput(c)` passed the test and answered 403 to every click. A value for a field the
+  form does not have stops the test. `WithFormCSRF()` is the same rule for a body you write.
+
+### Fixed
+
+- **The header is no longer pink over a warm, low-chroma background** (#335). `ui.css` mixed
+  colours with `transparent` in oklch, where a low-chroma colour loses its hue and is drawn at
+  hue 0. All 23 of those mixes are in srgb now, which with `transparent` is the same colour with
+  another alpha — hovers and tinted borders had the same defect, less visibly.
+- **`hidden` hides an element of any class** (#336). About thirty kit classes declare `display`
+  and beat the browser's own rule; two had a patch each. One rule covers them all, and classes of
+  the app too. `hidden="until-found"` is left to the browser. An app that relied on a kit class
+  showing an element marked `hidden` has to drop the attribute.
+- Assertions on a page read every HTML entity in an attribute, not only six of them.
+
+Run `trilha ui` to update `public/ui.css`.
 ## 0.170.0 — 2026-12-29
 
 The documentation of the installed version in the binary, and an MCP endpoint on `trilha dev`

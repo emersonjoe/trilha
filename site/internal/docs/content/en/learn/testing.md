@@ -71,6 +71,21 @@ A test that wants to prove the rejection asks for it:
 c.PostForm("/blog/novo", form, trilha.WithoutCSRF()).WantStatus(403)
 ```
 
+## The form the page really has
+
+`PostForm` proves the handler, not the page: a `<form>` written without `trilha.CSRFInput(c)`
+passes, because the token goes in the header, and answers 403 to whoever clicks. `SubmitForm`
+takes the page, finds the form and sends what its HTML carries — hidden fields, the option
+already selected, the box already checked — with your values over it:
+
+```go
+page := c.Get("/blog/novo").WantStatus(200)
+c.SubmitForm(page, "form[action=/blog/novo]", url.Values{"titulo": {"Hello"}}).WantStatus(303)
+```
+
+A field you name that the form does not have stops the test: nobody could have typed it.
+`required` and `pattern` do not run, and neither does any script — for those, a real browser.
+
 ## A signed session without logging in
 
 `WithSigned` writes a cookie signed with the app's own signer — the same one `c.SetSigned`
@@ -131,6 +146,7 @@ test itself.
 | `WithForm(values)` | body as `application/x-www-form-urlencoded` |
 | `WithJSON(v)` | body as `application/json` |
 | `WithBody(contentType, body)` | body exactly as written (multipart, CSV, a broken JSON) |
+| `WithFormCSRF()` | sends the cookie and no header: the token has to be in the body, as in a browser |
 | `WithoutCSRF()` | sends nothing about CSRF, to test the refusal |
 
 ## The response

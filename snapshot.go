@@ -2,6 +2,7 @@ package trilha
 
 import (
 	"fmt"
+	"html"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -191,7 +192,7 @@ func clip(s string) string {
 // HasCSRFToken checks that every form that changes something — method other
 // than GET — carries the hidden CSRF field. A form without it is refused with
 // 403 when submitted, and the test that posts through TestClient does not see
-// it, because the client sends the token by header.
+// it, because the client sends the token by header — SubmitForm does.
 func (s PageSnapshot) HasCSRFToken() error {
 	field := s.csrfField
 	if field == "" {
@@ -380,6 +381,7 @@ type element struct {
 	tag   string
 	attrs map[string]string
 	raw   string
+	end   int // offset in the document right after the tag
 }
 
 func (e element) attr(name string) string { return e.attrs[name] }
@@ -413,6 +415,7 @@ func parseElements(doc string) []element {
 		if !ok {
 			continue
 		}
+		el.end = i
 		out = append(out, el)
 		if el.tag == "script" || el.tag == "style" {
 			if close := strings.Index(strings.ToLower(doc[i:]), "</"+el.tag); close >= 0 {
@@ -495,7 +498,7 @@ func unescapeAttr(v string) string {
 	if !strings.Contains(v, "&") {
 		return v
 	}
-	return strings.NewReplacer("&amp;", "&", "&quot;", `"`, "&#34;", `"`, "&#39;", "'", "&lt;", "<", "&gt;", ">").Replace(v)
+	return html.UnescapeString(v)
 }
 
 // selector is a compound selector: one tag, ids, classes and attributes that

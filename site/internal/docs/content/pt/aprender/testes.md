@@ -71,6 +71,21 @@ Um teste que queira provar a recusa pede a recusa:
 c.PostForm("/blog/novo", form, trilha.WithoutCSRF()).WantStatus(403)
 ```
 
+## O formulário que a página tem de verdade
+
+O `PostForm` prova o handler, não a página: um `<form>` escrito sem `trilha.CSRFInput(c)` passa,
+porque o token vai no cabeçalho, e responde 403 a quem clica. O `SubmitForm` recebe a página,
+acha o formulário e manda o que o HTML dele carrega — campos ocultos, a opção já escolhida, a
+caixa já marcada — com os seus valores por cima:
+
+```go
+page := c.Get("/blog/novo").WantStatus(200)
+c.SubmitForm(page, "form[action=/blog/novo]", url.Values{"titulo": {"Olá"}}).WantStatus(303)
+```
+
+Um campo que você cita e o formulário não tem para o teste: ninguém conseguiria preenchê-lo.
+`required` e `pattern` não rodam, nem script nenhum — para isso, um navegador de verdade.
+
 ## Sessão assinada sem passar pelo login
 
 `WithSigned` grava um cookie assinado com o signer do próprio app — o mesmo que o
@@ -131,6 +146,7 @@ teste.
 | `WithForm(values)` | corpo em `application/x-www-form-urlencoded` |
 | `WithJSON(v)` | corpo em `application/json` |
 | `WithBody(contentType, corpo)` | corpo exatamente como escrito (multipart, CSV, um JSON quebrado) |
+| `WithFormCSRF()` | manda o cookie e nenhum cabeçalho: o token tem de estar no corpo, como no navegador |
 | `WithoutCSRF()` | não manda nada de CSRF, para testar a recusa |
 
 ## A resposta

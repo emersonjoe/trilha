@@ -31,7 +31,7 @@ tira de alguém o que ele veio fazer.
 | Preencher e salvar um formulário | dado perdido, gravado duas vezes, ou erro sem saber onde | `TestUIAsyncForm422Focus`, `TestUIBillingScreens`, `TestUINotifyPreferences`, `TestUISwapPostOnce`, `TestUISwapFollowsRedirect`, `TestUISwapRedirectReload`, `TestUISwapFollowFallsBack`, `TestUIRegionFormsNavigate`, `TestUIRegionForm422`, `TestUIComboboxLoadsOnDemand` |
 | Navegar e listar | a tela mostra outra coisa que a barra de endereço; a página chega morta ou muda | `TestUIFragmentSwap`, `TestUIPaginationKeyboard`, `TestUIClientNavFocus`, `TestUIClientNavRunsRegionScripts`, `TestUIBeforeSwapEvent`, `TestUIClientNavAnnounces`, `TestUIClientNavFocusRegion`, `TestUISwapNewestClickWins`, `TestUIRegionLinkRedirect`, `TestUIServerDeclaresURL`, `TestUIPrefetchOnIntent`, `TestUIPrefetchNeedsIntent`, `TestUIPrefetchExpires`, `TestUIPrefetchSaveData`, `TestUIPrefetchRedirectNotKept`, `TestUIAppLinkColourBeatsTheKitBase` |
 | Enviar arquivo | arquivo perdido sem aviso | `TestUIUploadProgress`, `TestUIUploadFollowsRedirect` |
-| Interação rica | componente morto na tela; painel que perde o lugar na lista | `TestUIIslandHydrates`, `TestUIPollKeepsUnchangedFragment`, `TestUIIslandImportIsVersioned`, `TestUIIslandPostRedirects`, `TestUITooltipKeyboard`, `TestUISheetOpensOnDemand`, `TestUISheetSurvivesNavigation`, `TestUISheetEscapeRestoresFocus`, `TestUISheetOnPhone`, `TestUIDialogLoadsOnDemand`, `TestUIChatStreamsWithoutLayoutPerToken`, `TestUIIslandsShareOneObserver` |
+| Interação rica | componente morto na tela; painel que perde o lugar na lista | `TestUIIslandHydrates`, `TestUIPollKeepsUnchangedFragment`, `TestUIIslandImportIsVersioned`, `TestUIIslandPostRedirects`, `TestUITooltipKeyboard`, `TestUISheetOpensOnDemand`, `TestUISheetSurvivesNavigation`, `TestUISheetEscapeRestoresFocus`, `TestUISheetOnPhone`, `TestUIDialogLoadsOnDemand`, `TestUIChatStreamsWithoutLayoutPerToken`, `TestUIIslandsShareOneObserver`, `TestUIHiddenBeatsTheKitDisplay`, `TestUIHeaderKeepsTheBackgroundHue` |
 | Segurança percebida | script injetado roda; segredo vaza | `TestUISecurityEveryScreen`, `TestUISecretNeverInHTML` |
 
 ## Casos
@@ -387,3 +387,19 @@ tira de alguém o que ele veio fazer.
 - **Dados**: uma folha do app, carregada depois do kit, com `.chip.is-active { color: rgb(1, 2, 3) }`.
 - **Passos**: abrir a página; adotar a folha do app; ler a cor computada do link.
 - **Resultado esperado**: a cor do link é `rgb(1, 2, 3)`; a regra base do kit tem especificidade zero.
+
+### TestUIHiddenBeatsTheKitDisplay — `hidden` esconde qualquer classe do kit (#336)
+
+- **Jornada**: interação rica. **Risco**: o conteúdo de reserva aparece junto com a ilha, ou um botão que ainda não vale fica clicável.
+- **Pré-condições**: `/fluxos/oculto` com `ui-stack` e `ui-btn` marcados `hidden`, e um `ui-stack` com `hidden="until-found"`.
+- **Dados**: textos fixos da página.
+- **Passos**: abrir a página; ler o `display` calculado; tirar o `hidden` da pilha por script.
+- **Resultado esperado**: os dois primeiros têm `display: none`; o `until-found` continua `flex`; sem o atributo a pilha volta a `flex`.
+
+### TestUIHeaderKeepsTheBackgroundHue — A barra de cima tem a cor do fundo do tema (#335)
+
+- **Jornada**: interação rica. **Risco**: o app com tema próprio aparece com a barra rosada em toda tela.
+- **Pré-condições**: `/fluxos/oculto` com um `.ui-header` sob `--background: #faf5ef`.
+- **Dados**: a cor `#faf5ef`.
+- **Passos**: abrir a página; pintar um pixel branco com a cor calculada da barra por cima; ler o pixel.
+- **Resultado esperado**: vermelho > verde > azul, como no fundo do tema.

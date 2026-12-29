@@ -459,12 +459,18 @@ func TestHome(t *testing.T) {
 | `TestPage(t, r Route, target string, opts ...TestOption) *TestResponse` | uma página, com seus layouts; o `Node` vem preenchido |
 | `NewTestClient(t, a *App) *TestClient` | o cliente com pote de cookies |
 | `(*TestClient) Request`, `Get(caminho)`, `PostForm(caminho, values)`, `PostJSON(caminho, v)` | os pedidos; o `PostForm` leva o token CSRF do pote e o `PostJSON` serializa o valor e manda como `application/json` |
-| `TestOption` | `WithApp`, `WithHeader`, `WithCookie`, `WithSigned`, `WithForm`, `WithJSON`, `WithBody`, `WithoutCSRF` |
+| `(*TestClient) SubmitForm(res, sel, values, opts...)` | envia o formulário de uma página já recebida, como o navegador: os campos que o HTML carrega, `values` por cima, o `action` e o `method` dele, sem cabeçalho de CSRF |
+| `TestOption` | `WithApp`, `WithHeader`, `WithCookie`, `WithSigned`, `WithForm`, `WithJSON`, `WithBody`, `WithFormCSRF`, `WithoutCSRF` |
 | `TestResponse` | `Node`, `WantStatus`, `WantContains`, `WantHeader`, `JSON(&v)`, `Cookie(nome)`; embute o `*httptest.ResponseRecorder` |
 
 Todo pedido leva o cookie do CSRF e, num método com corpo, o cabeçalho `X-CSRF-Token`
 correspondente: cookie e token vêm do mesmo cliente, que é exatamente o que o duplo envio
 pede de um navegador. O `WithoutCSRF()` é como um teste prova a recusa.
+
+Esse cabeçalho é também o que um `<form>` comum nunca manda, então o `PostForm` passa numa página
+cujo formulário não tem `trilha.CSRFInput(c)` e o navegador recebe 403. O `SubmitForm` lê o
+formulário da resposta e manda só o que ele carrega; o `WithFormCSRF()` faz o mesmo para um corpo
+que você escreve: o cookie vai, o cabeçalho não.
 
 Nenhuma asserção `Want` devolve `error` — em teste, o valor de um erro é parar com a mensagem
 certa, então a falha imprime o alvo, o status e o corpo. O que as asserções prontas não cobrem é

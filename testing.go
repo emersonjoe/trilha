@@ -35,6 +35,8 @@ type testOptions struct {
 	signed  map[string]string
 	body    func(t TestingT) (contentType string, body []byte)
 	csrf    bool
+	// formCSRF sends the cookie and leaves the token to the body.
+	formCSRF bool
 }
 
 func newTestOptions(opts []TestOption) *testOptions {
@@ -103,7 +105,8 @@ func WithBody(contentType, body string) TestOption {
 }
 
 // WithoutCSRF drops the CSRF cookie and header, so the request exercises the
-// rejection the browser would get.
+// rejection another site's form would get. WithFormCSRF is the other half: the
+// cookie is there and the form has to bring the token.
 func WithoutCSRF() TestOption { return func(o *testOptions) { o.csrf = false } }
 
 // TestResponse is what the app answered. It embeds the recorder, so Code,
@@ -227,7 +230,7 @@ func (c *TestClient) Request(method, target string, opts ...TestOption) *TestRes
 	for name, v := range o.signed {
 		cookies[name] = c.sign(name, v)
 	}
-	if o.csrf && bodyMethods[method] {
+	if o.csrf && bodyMethods[method] && !o.formCSRF {
 		// Double submit is only the cookie against the header, so the client
 		// mints the token: it is the same proof the browser gives.
 		// The cookie name follows the target's scheme, as the app's does:
@@ -268,7 +271,9 @@ func (c *TestClient) Get(target string, opts ...TestOption) *TestResponse {
 	return c.Request(http.MethodGet, target, opts...)
 }
 
-// PostForm sends a form, CSRF included.
+// PostForm sends a form, CSRF included: the token goes in the header, so this
+// passes even when the page's form lacks the field. SubmitForm submits the form
+// the page really has.
 func (c *TestClient) PostForm(target string, form url.Values, opts ...TestOption) *TestResponse {
 	c.t.Helper()
 	return c.Request(http.MethodPost, target, append([]TestOption{WithForm(form)}, opts...)...)
