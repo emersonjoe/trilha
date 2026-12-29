@@ -257,6 +257,19 @@ func TestUIIslandsShareOneObserver(t *testing.T) {
 	})
 }
 
+// An island below the fold costs nothing until it comes near the screen: no
+// preload, no download, and then it mounts like any other (#345).
+func TestUILazyIslandWaitsForTheScroll(t *testing.T) {
+	run(t, func(s *uitest.Session) {
+		const asked = `performance.getEntriesByType("resource").some((e) => e.name.includes("/ilha-contador.js"))`
+		s.Navigate("/fluxos/tardia")
+		s.WaitJS("the runtime reached the island", `!!document.querySelector("[data-trilha-lazy][data-trilha-mounted]")`)
+		s.WaitJS("the module was not asked for", "!"+asked)
+		s.Eval(`(window.scrollTo(0, document.body.scrollHeight), 0)`, nil)
+		s.WaitJS("the island mounted", `!!document.querySelector("[data-trilha-lazy] button")`)
+	})
+}
+
 // The combobox's behavior is a file of its own, loaded by ui.js on the page
 // that has one: a page without a combobox does not download it, and the one
 // with it still filters and picks by keyboard (spec 178).

@@ -148,6 +148,10 @@ type Config struct {
 	// worker does not inherit the policy of the page that started it: its own
 	// response decides, and without an entry here that is the default policy.
 	Workers map[string]WorkerPolicy
+	// StaticTypes adds media types to the ones the framework knows, by
+	// extension: {".vrm": "model/gltf-binary"}. The answer does not depend on
+	// the machine the binary runs on.
+	StaticTypes map[string]string
 	// StaticHeaders runs for every file served from Public, after the
 	// defaults, and may set any header (immutable for hashed assets, CORP...).
 	StaticHeaders func(name string, hdr http.Header)
@@ -373,7 +377,9 @@ type App struct {
 
 	assetMu     sync.RWMutex
 	staticGzip  staticGzip // versioned static files, compressed once (compress.go)
+	siblings    sync.Map   // compressed file + version → whether it matches the original (compress.go)
 	moduleDeps  sync.Map   // module path + "?" + version → the paths it imports (importmap.go)
+	assetSets   sync.Map   // patterns → the addresses they match (assetset.go)
 	assets      map[string]assetVersion
 	assetWarned map[string]bool
 }

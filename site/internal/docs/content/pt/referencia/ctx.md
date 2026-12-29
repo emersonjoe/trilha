@@ -98,6 +98,8 @@ redescobrir o token, os cabeçalhos e o formato de erro que o resto do framework
 | `island.post(url, dados)` | manda JSON, ou envia `Blob`, `File`, `FormData` e `ArrayBuffer` como corpo nativo, sempre com o token |
 | `island.send(metodo, url, dados)` | o mesmo, para `PUT`, `PATCH` e `DELETE` |
 | `island.swap(url, id)` | troca um fragmento, como um link com alvo faz |
+| `island.asset(caminho)` | o endereço versionado de um arquivo estático, das pastas do `c.IslandAssets` |
+| `island.assetURL(url)` | o mesmo para um endereço que uma biblioteca já montou; um desconhecido volta como veio |
 
 Uma rota que responde `422` volta como `IslandInvalid`, e o `.fields` dela é o mesmo objeto
 que o formulário mostraria; qualquer outra falha é um `IslandError` com `.status` e
@@ -143,6 +145,53 @@ cfg.ImportMap = map[string]string{
 O mapa não alcança um worker. A ilha que chega num fragmento,
 numa página que não tinha nenhuma, fica sem mapa — o módulo dela continua versionado, os
 imports dele não.
+
+### Os arquivos que a ilha carrega
+
+O import map cobre módulos. Um modelo, uma textura ou um som que o código busca pelo caminho viria
+sem versão, e até uma hora mais velho que a ilha depois de um deploy. Diga que pastas a ilha usa,
+entre os filhos dela:
+
+```go
+c.Island("/game.js", props, c.IslandAssets("/models/**", "/audio/*"), fallback)
+```
+
+```js
+loader.load(island.asset("/models/hero.gltf"));
+manager.setURLModifier(island.assetURL); // three.js: o .bin e as texturas que o .gltf cita
+```
+
+`*` fica dentro de uma pasta e `**` desce nela; os mounts contam. A lista vai na página, então cite
+as pastas que ela usa: quem abre a página lê os nomes. Em TypeScript, o `island.asset` só aceita os
+arquivos que existem, pelo `trilha gen`. O `c.Assets(padrões...)` dá o mesmo mapa ao código Go. O
+`trilha dev` registra, uma vez por arquivo, o script que buscou um deles sem a versão.
+
+### O que desce primeiro
+
+A página avisa ao navegador, no HTML, qual é o módulo da ilha e o que ele importa estaticamente, e
+eles descem ao lado dela em vez de depois que o `ui.island.js` roda. O que está atrás de um
+`import()` não entra. Para a ilha abaixo da primeira tela, `trilha.IslandLazy` entre os filhos deixa
+o download e a montagem para quando ela chegar perto.
+
+```go
+c.Preload("/models/hero.gltf", "fetch")
+c.Preload("/sky.avif", "image", trilha.PriorityHigh)
+c.EarlyHints()                           // 103, antes da parte lenta
+match, err := db.Match(c.Context(), id)
+```
+
+O `Preload` recebe quem vai pedir o arquivo: `fetch` (o fetch e os carregadores feitos sobre ele,
+three.js inclusive), `image`, `font`, `style` ou `script`. Nenhum navegador pré-carrega som ou vídeo.
+O link vai no `<head>` e no cabeçalho `Link`, com o endereço que o `c.Asset` e o `island.asset` dão;
+se o código pedir outro endereço, o arquivo desce duas vezes, e o navegador diz isso no console. O
+último argumento é um `PreloadOption`, `PriorityHigh` ou `PriorityLow`: guarde o high para a única
+coisa que a primeira tela espera.
+
+O `EarlyHints` só age em HTTP/2. Atrás de um proxy a app costuma falar HTTP/1.1, e ele não manda
+nada: a CDN que faz early hints aprende com o cabeçalho `Link` das respostas anteriores.
+
+No `examples/ilha-empacotada`, a 1,6 Mbit/s e 150 ms de latência, o modelo ficou na tela em 1,7 s com
+o pré-carregamento e em 2,0 s sem ele.
 
 ### Os tipos que o módulo enxerga
 

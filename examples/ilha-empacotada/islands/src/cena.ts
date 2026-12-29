@@ -1,4 +1,5 @@
 import { BoxGeometry, Mesh, MeshStandardMaterial, AmbientLight, PerspectiveCamera, Scene, WebGLRenderer } from "three";
+import { carregar } from "./modelo";
 import type { IslandMount } from "../../public/islands.js";
 
 const mount: IslandMount<"/islands/cena.js"> = (el, props, island) => {
@@ -29,6 +30,14 @@ const mount: IslandMount<"/islands/cena.js"> = (el, props, island) => {
     renderer.dispose();
   });
   estado.textContent = "Desenhando.";
+  // O modelo aponta para a geometria e a textura por caminho relativo;
+  // island.assetURL dá a cada uma o endereço com versão.
+  carregar(island.asset("/modelos/piramide.gltf"), island.assetURL).then((modelo) => {
+    modelo.position.x = 1.6;
+    cubo.position.x = -0.9;
+    cena.add(modelo);
+    el.dataset.modelo = "pronto";
+  });
   botao.hidden = false;
   botao.addEventListener("click", async () => {
     // Só quem pede baixa: este import vira um pedaço à parte.

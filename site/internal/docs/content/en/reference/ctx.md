@@ -99,6 +99,8 @@ agreed on:
 | `island.post(url, data)` | sends JSON, or sends `Blob`, `File`, `FormData` and `ArrayBuffer` as their native body, always with the token |
 | `island.send(method, url, data)` | the same, for `PUT`, `PATCH` and `DELETE` |
 | `island.swap(url, id)` | replaces a fragment, the way a link with a target does |
+| `island.asset(path)` | the versioned address of a static file, from the folders of `c.IslandAssets` |
+| `island.assetURL(url)` | the same for an address a library already built; an unknown one comes back as it is |
 
 A route that answers `422` comes back as an `IslandInvalid` whose `.fields` is the same
 object a form would have shown; any other failure is an `IslandError` with `.status` and
@@ -142,6 +144,53 @@ cfg.ImportMap = map[string]string{
 
 The map does not reach a worker. An island that arrives in a fragment on a page that had none gets no map —
 its own module is still versioned, its imports are not.
+
+### Files the island loads
+
+The import map covers modules. A model, a texture or a sound that the code fetches by path would
+come without its version, and be up to an hour older than the island after a deploy. Say which
+folders the island uses, among its children:
+
+```go
+c.Island("/game.js", props, c.IslandAssets("/models/**", "/audio/*"), fallback)
+```
+
+```js
+loader.load(island.asset("/models/hero.gltf"));
+manager.setURLModifier(island.assetURL); // three.js: the .bin and the textures the .gltf refers to
+```
+
+`*` stays inside a folder and `**` goes below it; mounts count. The list goes in the page, so name
+the folders it uses: whoever opens the page can read the names. In TypeScript, `island.asset` only
+accepts the files that exist, from `trilha gen`. `c.Assets(patterns...)` gives the same map to Go
+code. `trilha dev` logs, once per file, a script that fetched one without its version.
+
+### What comes down first
+
+The page tells the browser about the island's module and its static imports in the HTML, so they
+come down beside it instead of after `ui.island.js` runs. What sits behind an `import()` is not
+included. For an island below the first screen, `trilha.IslandLazy` among the children leaves the
+download and the mount for when it comes near.
+
+```go
+c.Preload("/models/hero.gltf", "fetch")
+c.Preload("/sky.avif", "image", trilha.PriorityHigh)
+c.EarlyHints()                           // 103, before the slow part
+match, err := db.Match(c.Context(), id)
+```
+
+`Preload` takes what will ask for the file: `fetch` (fetch and the loaders built on it, three.js
+included), `image`, `font`, `style` or `script`. No browser preloads sound or video. The link goes
+in `<head>` and in the `Link` header, with the address `c.Asset` and `island.asset` give; if the code
+asks for another address, the file comes down twice, and the browser says so in the console. The
+last argument is a `PreloadOption`, `PriorityHigh` or `PriorityLow`: keep high for the one thing the
+first screen waits for.
+
+`EarlyHints` only acts on HTTP/2. Behind a proxy the app usually speaks HTTP/1.1, and it sends
+nothing: a CDN that does early hints learns them from the `Link` header of earlier answers.
+
+In `examples/ilha-empacotada`, at 1.6 Mbit/s and 150 ms of latency, the model was on the screen in
+1.7 s with the preloads and 2.0 s without.
 
 ### The types the module sees
 

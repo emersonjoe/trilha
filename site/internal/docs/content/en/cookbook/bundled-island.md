@@ -96,6 +96,26 @@ Commit `public/islands/` and `islands/bundle.lock`, and leave `node_modules` out
 `trilha check` and the Docker image then need no node. [What each command does with the
 bundle](/reference/cli#with-a-bundler) is in the reference.
 
+## Load models and textures
+
+`c.IslandAssets("/modelos/*")` among the children gives the island the versioned address of every
+file in the folder:
+
+```go
+			c.IslandAssets("/modelos/*"),
+```
+
+```js
+import { LoadingManager } from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+
+const manager = new LoadingManager();
+manager.setURLModifier(island.assetURL); // the .bin and the textures the .gltf points at
+new GLTFLoader(manager).load(island.asset("/modelos/piramide.gltf"), (gltf) => scene.add(gltf.scene));
+```
+
+[`c.Preload`](/reference/ctx#what-comes-down-first) starts the model's download with the page.
+
 ## What to watch
 
 - **The size.** three.js alone is about 125 KB compressed. Put `"trilha": { "maxGzipKB": 200 }` in

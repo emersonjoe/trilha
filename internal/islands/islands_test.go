@@ -3,6 +3,7 @@ package islands
 import (
 	"flag"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -123,7 +124,8 @@ func TestNilPropsIsNotANote(t *testing.T) {
 func TestRuntimeIsDeclared(t *testing.T) {
 	ts := scan(t).TypeScript()
 	for _, want := range []string{
-		"export interface TrilhaIsland {",
+		"export interface TrilhaIsland<A extends string = string> {",
+		"asset(path: A): string;",
 		"csrf(): string;",
 		"readonly signal: AbortSignal;",
 		"post<T = unknown>(url: string, data?: unknown): Promise<T>;",
@@ -215,5 +217,37 @@ func TestPropsTypedByTheExpression(t *testing.T) {
 	}
 	if notes := strings.Join(r.Notes, "\n"); strings.Contains(notes, "/jogo/") {
 		t.Errorf("a typed island still has a note:\n%s", notes)
+	}
+}
+
+// island.asset is typed with the files of the folders c.IslandAssets names, so
+// a path with a typo does not compile; a folder that is not in public/ keeps
+// its shape, and a pattern the reader cannot see leaves the type open (#343).
+func TestAssetsAreTyped(t *testing.T) {
+	root := t.TempDir()
+	for name, src := range map[string]string{
+		"app/page.go": `package app
+func Page(c *trilha.Ctx) (h.Node, error) {
+	return h.Div(c.Island("/game.js", nil, c.IslandAssets("/models/**", "/audio/*"), h.P()),
+		c.Island("/open.js", nil, c.IslandAssets(folders...)), c.Island("/none.js", nil)), nil
+}`,
+		"public/models/hero.glb": "", "public/models/skins/red.png": "", "public/models/.hidden": "", "public/other.txt": "",
+	} {
+		p := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, err := Scan(filepath.Join(root, "app"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "export interface TrilhaIslandAssets {\n" +
+		"  \"/game.js\": \"/models/hero.glb\" | \"/models/skins/red.png\" | `/audio/${string}`;\n}\n"
+	if ts := r.TypeScript(); !strings.Contains(ts, want) {
+		t.Errorf("want\n%s\nin\n%s", want, ts)
 	}
 }

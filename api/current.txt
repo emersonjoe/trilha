@@ -18,6 +18,8 @@ pkg trilha, const NoTimeout time.Duration
 pkg trilha, const Off
 pkg trilha, const OfflineKeyField
 pkg trilha, const OfflineQueuedAtField
+pkg trilha, const PriorityHigh PreloadOption
+pkg trilha, const PriorityLow PreloadOption
 pkg trilha, const ProblemMediaType
 pkg trilha, const Prod Env
 pkg trilha, const ReportPath
@@ -151,6 +153,7 @@ pkg trilha, method (*Ctx) AllowBody(int64)
 pkg trilha, method (*Ctx) AllowWasm()
 pkg trilha, method (*Ctx) App() *App
 pkg trilha, method (*Ctx) Asset(string) string
+pkg trilha, method (*Ctx) Assets(...string) map[string]string
 pkg trilha, method (*Ctx) Attachment(string, io.Reader, string) error
 pkg trilha, method (*Ctx) AttachmentFile(string, string) error
 pkg trilha, method (*Ctx) Audit(string, string, ...Fields)
@@ -168,6 +171,7 @@ pkg trilha, method (*Ctx) Cookie(string) (*http.Cookie, error)
 pkg trilha, method (*Ctx) CrossOriginIsolate()
 pkg trilha, method (*Ctx) Draft(string) *Draft
 pkg trilha, method (*Ctx) ETag(string) bool
+pkg trilha, method (*Ctx) EarlyHints()
 pkg trilha, method (*Ctx) Env() Env
 pkg trilha, method (*Ctx) File(string, FileRules) (*Upload, error)
 pkg trilha, method (*Ctx) Files(string, FileRules) ([]*Upload, error)
@@ -184,6 +188,7 @@ pkg trilha, method (*Ctx) Inline(string, io.Reader, string) error
 pkg trilha, method (*Ctx) InlineFile(string, string) error
 pkg trilha, method (*Ctx) IsPrefetch() bool
 pkg trilha, method (*Ctx) Island(string, any, ...h.Node) h.Node
+pkg trilha, method (*Ctx) IslandAssets(...string) h.Node
 pkg trilha, method (*Ctx) JSON(int, any) error
 pkg trilha, method (*Ctx) LastModified(time.Time) bool
 pkg trilha, method (*Ctx) Link(string, LinkOpts) (string, error)
@@ -198,6 +203,7 @@ pkg trilha, method (*Ctx) Pattern() string
 pkg trilha, method (*Ctx) Pipe(*http.Response) error
 pkg trilha, method (*Ctx) PollEvery(time.Duration)
 pkg trilha, method (*Ctx) PollStop()
+pkg trilha, method (*Ctx) Preload(string, string, ...PreloadOption)
 pkg trilha, method (*Ctx) Probing() bool
 pkg trilha, method (*Ctx) PushURL(string)
 pkg trilha, method (*Ctx) Query(string) string
@@ -432,6 +438,7 @@ pkg trilha, type Config struct, Secret []byte
 pkg trilha, type Config struct, Security Security
 pkg trilha, type Config struct, StaticCacheControl string
 pkg trilha, type Config struct, StaticHeaders func(string, http.Header)
+pkg trilha, type Config struct, StaticTypes map[string]string
 pkg trilha, type Config struct, TimeZone string
 pkg trilha, type Config struct, Timeouts Timeouts
 pkg trilha, type Config struct, TrustedProxies []string
@@ -604,6 +611,7 @@ pkg trilha, type PageSnapshot struct
 pkg trilha, type PageSnapshot struct, Body string
 pkg trilha, type PageSnapshot struct, Header http.Header
 pkg trilha, type PageSnapshot struct, Status int
+pkg trilha, type PreloadOption string
 pkg trilha, type Problem struct
 pkg trilha, type Problem struct, Detail string
 pkg trilha, type Problem struct, Extra map[string]any
@@ -782,6 +790,7 @@ pkg trilha, var ErrSealed
 pkg trilha, var ErrSocketClosed
 pkg trilha, var ErrUnknownKind
 pkg trilha, var ErrVersionFrozen
+pkg trilha, var IslandLazy
 pkg trilha, var MaxItems
 pkg trilha, var ProblemType func(int) string
 pkg trilha, var SchemaTypes

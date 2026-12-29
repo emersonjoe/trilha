@@ -48,7 +48,9 @@ type Ctx struct {
 	fragment     string
 	fragParsed   bool
 	islandLoader bool
-	islandSrcs   []string // the modules c.Island mounted, for the import map
+	islandSrcs   []string  // the modules c.Island mounted, for the import map
+	islandEager  []string  // the ones without IslandLazy, for modulepreload
+	preloads     []preload // Ctx.Preload
 	rawBody      io.ReadCloser
 	flashOut     []Flash
 	flashIn      []Flash

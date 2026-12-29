@@ -26,6 +26,7 @@ type Config struct {
 	StaticCacheControl string // Cache-Control of static files in prod ("public, max-age=3600")
 	ImportMap    map[string]string // bare imports of the islands: {"three": "/vendor/three.js"}
 	Compression  Compression  // gzip of text responses (zero value = on)
+	StaticTypes  map[string]string // media types by extension: {".vrm": "model/gltf-binary"}
 	StaticHeaders func(name string, hdr http.Header) // headers per static file
 	LogRequest   func(c *Ctx, status int, dur time.Duration) bool // nil logs every request
 	OnSecurityEvent func(SecurityEvent)
@@ -55,7 +56,7 @@ value is read:
 
 | Fields | Read at | `Config` | `Setup` (via `a.Config()`) |
 |---|---|---|---|
-| `Security`, `Public`, `MaxBodyBytes`, `MaxFormMemory`, `CSRFForAPI`, `BasePath`, `OnSecurityEvent`, `StaticCacheControl`, `StaticHeaders`, `ImportMap`, `Compression`, `OnRequest` | every request | ✓ | ✓ |
+| `Security`, `Public`, `MaxBodyBytes`, `MaxFormMemory`, `CSRFForAPI`, `BasePath`, `OnSecurityEvent`, `StaticCacheControl`, `StaticTypes`, `StaticHeaders`, `ImportMap`, `Compression`, `OnRequest` | every request | ✓ | ✓ |
 | `Logger`, `Secret`/`PreviousSecret`, `RateLimit`, `TrustedProxies`, `CORS`, `Upstreams` | derived in `New` and **reapplied** when serving starts (`ListenAndServe`, `Handler`, `Export`) | ✓ | ✓ |
 | `Addr`, `Timeouts` | `ListenAndServe` | ✓ | ✓ |
 | `Env` | `New` (ephemeral key in dev) and per request | ✓ | partial |
@@ -214,12 +215,28 @@ cfg.StaticHeaders = func(name string, h http.Header) {
 }
 ```
 
+The media type comes from a table of the framework, the same on every machine, that knows the web's
+usual formats and those of 3D (`.glb`, `.gltf`, `.ktx2`, `.hdr`, `.exr`). `StaticTypes` adds to it
+or changes it.
+
+A file already compressed beside the original — `hero.glb.br` or `hero.glb.gz` next to `hero.glb` —
+is what goes out in production, to a client that accepts it and without `Range`:
+
+```bash
+gzip -9 -k public/models/hero.glb
+brotli -k public/models/hero.glb
+```
+
+Do it for what is above 4 MiB, which the app does not compress by itself. A `.gz` made from an older
+file is noticed and ignored, with a line in the log; a `.br` does not say what it holds, so make it in
+the same step that makes the original. Trilha brings no Brotli: the standard library has none.
+
 ### Compression
 
 Text responses go out gzipped to a client that sends `Accept-Encoding: gzip`: the SSR
 page, fragments, JSON, CSS, JavaScript and SVG. A versioned static file (the kit's CSS and
 JS, anything served through `c.Asset`) is compressed once per version and answered from
-memory; the rest is compressed on the way.
+memory, and so are `.glb` and `.bin`; the rest is compressed on the way.
 
 Never compressed: `text/event-stream` (the gzip buffer would hold the events back), a
 response that already carries `Content-Encoding`, images other than SVG, PDF, archives and

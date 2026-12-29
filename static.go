@@ -2,6 +2,7 @@ package trilha
 
 import (
 	"io/fs"
+	"mime"
 	"net/http"
 	"path"
 	"sort"
@@ -89,34 +90,88 @@ func (a *App) serveStatic(w http.ResponseWriter, req *http.Request) bool {
 	if v != "" {
 		w.Header().Set("ETag", `"`+v+`"`)
 	}
-	if ct := staticType(file); ct != "" {
+	ct := a.staticType(name)
+	if ct != "" {
 		w.Header().Set("Content-Type", ct)
 	}
+	a.hintUnversioned(req, name)
 	a.applyWorkerPolicy(w.Header(), name)
 	if a.cfg.StaticHeaders != nil {
 		a.cfg.StaticHeaders(name, w.Header())
 	}
-	// Versioned text is compressed once and answered from memory (#305);
-	// everything else goes through ServeFileFS and, if it is text, the
-	// response writer compresses it on the way.
-	if a.serveStaticGzip(w, req, fsys, file, name, v) {
+	// A compressed file made beside this one comes first; then versioned text,
+	// compressed once and answered from memory (#305); everything else goes
+	// through ServeFileFS and, if it is text, the response writer compresses it
+	// on the way.
+	if staticCompressible(name, ct) &&
+		(a.servePrecompressed(w, req, fsys, file, name, v) || a.serveStaticGzip(w, req, fsys, file, name, v)) {
 		return true
 	}
 	http.ServeFileFS(w, req, fsys, file)
 	return true
 }
 
-// staticType is the media type of the extensions the browser is strict about:
-// WebAssembly.instantiateStreaming refuses anything but application/wasm, and
-// a module script anything that is not JavaScript. The table mime reads comes
-// from the machine (/etc/mime.types, the Windows registry) and may say
-// otherwise, so these do not depend on it. "" leaves the choice to it.
-func staticType(name string) string {
-	switch strings.ToLower(path.Ext(name)) {
-	case ".wasm":
-		return "application/wasm"
-	case ".js", ".mjs":
-		return "text/javascript; charset=utf-8"
+// staticType is the media type of a static file. The table mime reads comes
+// from the machine (/etc/mime.types, the Windows registry), so the same binary
+// answered differently in a container and on a laptop, and with nosniff a wrong
+// type is a refused file: instantiateStreaming takes only application/wasm, a
+// module script only JavaScript. What is not here is left to mime.
+func (a *App) staticType(name string) string {
+	ext := strings.ToLower(path.Ext(name))
+	if ct, ok := a.cfg.StaticTypes[ext]; ok {
+		return ct
 	}
-	return ""
+	if ct, ok := staticTypes[ext]; ok {
+		return ct
+	}
+	return mime.TypeByExtension(ext)
+}
+
+var staticTypes = map[string]string{
+	".html": "text/html; charset=utf-8", ".htm": "text/html; charset=utf-8",
+	".css": "text/css; charset=utf-8", ".txt": "text/plain; charset=utf-8",
+	".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
+	".json": "application/json", ".map": "application/json",
+	".webmanifest": "application/manifest+json", ".wasm": "application/wasm",
+	".xml": "text/xml; charset=utf-8", ".pdf": "application/pdf",
+
+	".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+	".gif": "image/gif", ".webp": "image/webp", ".avif": "image/avif", ".ico": "image/x-icon",
+	".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".otf": "font/otf",
+
+	".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".aac": "audio/aac", ".ogg": "audio/ogg",
+	".oga": "audio/ogg", ".opus": "audio/ogg", ".wav": "audio/wav", ".flac": "audio/flac",
+	".weba": "audio/webm", ".webm": "video/webm", ".mp4": "video/mp4", ".ogv": "video/ogg",
+
+	".gltf": "model/gltf+json", ".glb": "model/gltf-binary",
+	".ktx2": "image/ktx2", ".ktx": "image/ktx", ".hdr": "image/vnd.radiance", ".exr": "image/x-exr",
+	// No registered type: the loaders read the bytes and do not look at it.
+	".bin": "application/octet-stream", ".drc": "application/octet-stream", ".basis": "application/octet-stream",
+}
+
+// staticCompressible adds to the text types the binary ones that hold plain
+// numbers: geometry that no Draco or Meshopt packed. Only for static files,
+// which are compressed once; a response of the app with these types is not
+// worth the work on every request.
+func staticCompressible(name, ct string) bool {
+	switch strings.ToLower(path.Ext(name)) {
+	case ".glb", ".bin":
+		return true
+	case ".drc", ".basis", ".ktx2", ".ktx":
+		return false
+	}
+	return compressible(ct)
+}
+
+// hintUnversioned tells whoever is developing that code in the page fetched a
+// static file by its bare path: in production that answer is an hour old at
+// worst, and the code that asked for it is not. Sec-Fetch-Dest "empty" is a
+// fetch or an XMLHttpRequest; what the HTML itself loads says what it is.
+func (a *App) hintUnversioned(req *http.Request, name string) {
+	if a.cfg.Env != Dev || req.URL.Query().Has("v") || req.Header.Get("Sec-Fetch-Dest") != "empty" ||
+		strings.HasSuffix(name, ".js") || strings.HasSuffix(name, ".json") && strings.HasPrefix(name, ".well-known/") {
+		return
+	}
+	a.infoOnce("unversioned:"+name, "trilha: a script fetched a static file without its version; after a deploy it can get the old one for an hour",
+		"file", "/"+name, "fix", "c.IslandAssets and island.asset, or c.Asset in the props")
 }

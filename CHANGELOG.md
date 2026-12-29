@@ -3,6 +3,37 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); semantic
 versioning. This file is written in English only.
 
+## 0.176.0 — 2026-12-29
+
+What an island loads besides its code: versioned, typed, compressed and on time (spec 202, #343,
+#344, #345).
+
+### Added
+
+- **`c.IslandAssets("/models/**")` and `island.asset(path)`** give an island the versioned address of
+  the files it fetches, and `island.assetURL` those of a file that refers to others (a `.gltf`, its
+  `.bin` and textures). `c.Assets(patterns...)` gives the map to Go code. `trilha gen` types
+  `island.asset` with the files that exist.
+- **`c.Preload(file, as)`** writes a preload in `<head>` and in the `Link` header, and
+  **`c.EarlyHints()`** sends it in a 103 over HTTP/2.
+- **`trilha.IslandLazy`**: an island below the fold is downloaded and mounted when it comes near.
+- **A file compressed beside the original** (`hero.glb.br`, `hero.glb.gz`) is served in its place. A
+  `.gz` that does not match the original is ignored.
+- `Config.StaticTypes` adds media types by extension.
+- `trilha dev` logs a script that fetched a static file without its version.
+
+### Changed
+
+- **The page preloads the module of each island and its static imports.** Mark with `IslandLazy` the
+  one that can wait.
+- The media type of a static file comes from a table of the framework and not from the machine. It
+  now knows `.glb`, `.gltf`, `.ktx2`, `.hdr`, `.exr`, audio, video and fonts; those the machine used
+  to name otherwise may change.
+- `.gltf`, `.glb` and `.bin` files go out compressed, and a compressed static file has a
+  `Content-Length`.
+
+Run `trilha ui` to update `public/ui.island.js`, and `trilha gen` for `public/islands.d.ts`.
+
 ## 0.175.0 — 2026-12-29
 
 `ai/mcp` validates `Origin` in every protocol revision (spec 201, #332).

@@ -1355,7 +1355,7 @@ func Page(c *trilha.Ctx) (h.Node, error) {
 		`"/counter.js": CounterProps;`,
 		"start: number;",
 		"tags?: string[];",
-		"export interface TrilhaIsland {",
+		"export interface TrilhaIsland<A extends string = string> {",
 	} {
 		if !strings.Contains(string(got), want) {
 			t.Fatalf("islands.d.ts missing %q:\n%s", want, got)

@@ -137,16 +137,17 @@ func (a *App) writeHTML(c *Ctx, code int, node h.Node) error {
 			head, tail = shellOpen, shellClose
 		}
 	}
-	islands := len(c.islandSrcs) > 0
+	tags := c.headTags()
+	for _, p := range c.preloads {
+		c.w.Header().Add("Link", p.link())
+	}
 	dev := a.cfg.Env == Dev && a.cfg.DevReload != Off
-	if islands || dev {
+	if tags != "" || dev {
 		// Injection looks for </head> and </body> in the whole document, so
 		// it needs it in one piece; only these responses pay the copy.
 		doc := make([]byte, 0, len(head)+len(out)+len(tail))
 		doc = append(append(append(doc, head...), out...), tail...)
-		if islands {
-			doc = injectImportMap(doc, a.importMap(c.islandSrcs), c.Nonce())
-		}
+		doc = injectHead(doc, tags)
 		if dev {
 			doc = injectDevScript(doc, c.Nonce())
 		}

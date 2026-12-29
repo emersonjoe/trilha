@@ -26,6 +26,13 @@ import (
 // element leaves the page — so an island inside a fragment that gets swapped
 // stops writing to what is no longer there.
 //
+// island.asset(path) is the versioned address of a static file, for the
+// folders declared with Ctx.IslandAssets.
+//
+// The page preloads the module and what it imports statically, so they come
+// down beside the HTML and not after it. IslandLazy among the children leaves
+// both the download and the mount for when the island comes near the screen.
+//
 // props is anything encoding/json can serialize, or nil. What the server sends
 // is data, never markup: it is escaped as an attribute and read back with
 // JSON.parse. The children are the fallback, so the page works with the script
@@ -36,6 +43,13 @@ func (c *Ctx) Island(src string, props any, children ...h.Node) h.Node {
 	// token CSRFInput puts in every form of this response.
 	attrs := []h.Node{h.Data("trilha-island", c.Asset(src)), h.Data("trilha-csrf", c.CSRFToken())}
 	c.islandSrcs = append(c.islandSrcs, src)
+	lazy := false
+	for _, n := range children {
+		lazy = lazy || n == IslandLazy
+	}
+	if !lazy {
+		c.islandEager = append(c.islandEager, src)
+	}
 	if props != nil {
 		data, err := json.Marshal(props)
 		if err != nil {
@@ -60,6 +74,10 @@ func (c *Ctx) Island(src string, props any, children ...h.Node) h.Node {
 	c.islandLoader = true
 	return h.Fragment(el, h.Script(h.Data("trilha-islands", ""), h.Src(c.Asset(IslandRuntime)), h.Defer()))
 }
+
+// IslandLazy goes among the children of Ctx.Island for an island below the
+// fold: nothing of it is downloaded until it comes near the screen.
+var IslandLazy = h.Bool("data-trilha-lazy")
 
 // IslandRuntime is the kit file that mounts islands and builds the island
 // object. Ctx.Island points a script tag at it; `trilha ui` writes it into

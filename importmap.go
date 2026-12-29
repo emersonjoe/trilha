@@ -85,15 +85,15 @@ func (a *App) moduleImports(p string) (out []moduleDep) {
 	}
 	defer func() { a.moduleDeps.Store(key, out) }()
 	for _, m := range importSpec.FindAllSubmatch(src, -1) {
-		spec := string(m[1])
+		spec, lazy := string(m[1]), bytes.IndexByte(m[0], '(') >= 0 && bytes.HasPrefix(m[0], []byte("import"))
 		switch {
 		case strings.HasPrefix(spec, "./"), strings.HasPrefix(spec, "../"):
-			out = append(out, moduleDep{path: path.Join(path.Dir(p), spec)})
+			out = append(out, moduleDep{path: path.Join(path.Dir(p), spec), lazy: lazy})
 		case strings.HasPrefix(spec, "/") && !strings.HasPrefix(spec, "//"):
-			out = append(out, moduleDep{path: path.Clean(spec)})
+			out = append(out, moduleDep{path: path.Clean(spec), lazy: lazy})
 		default:
 			if to := a.bareImport(spec); to != "" {
-				out = append(out, moduleDep{spec: spec, path: to})
+				out = append(out, moduleDep{spec: spec, path: to, lazy: lazy})
 			}
 		}
 	}
@@ -102,7 +102,10 @@ func (a *App) moduleImports(p string) (out []moduleDep) {
 
 // moduleDep is one import of a module: the path it resolves to, and the bare
 // name it was written as, if it was one.
-type moduleDep struct{ spec, path string }
+type moduleDep struct {
+	spec, path string
+	lazy       bool // behind an import(), so not needed before the module runs
+}
 
 // bareImport resolves a bare name with Config.ImportMap: the name itself, or
 // the longest entry ending in a slash that starts it, as in the browser's own
@@ -123,32 +126,17 @@ func (a *App) bareImport(spec string) string {
 	return a.cfg.ImportMap[best] + strings.TrimPrefix(spec, best)
 }
 
-// injectImportMap writes the map as the first thing in <head>: an import map
-// has to be in the document before the first module is fetched. Inline, it
+// importMapTag is the map as a script element; "" when it is empty. Inline, it
 // needs the response's nonce like any other script.
-func injectImportMap(out []byte, m map[string]string, nonce string) []byte {
+func importMapTag(m map[string]string, nonce string) string {
 	if len(m) == 0 {
-		return out
+		return ""
 	}
-	lower := bytes.ToLower(out)
-	i := bytes.Index(lower, []byte("<head"))
-	if i < 0 {
-		return out
-	}
-	end := bytes.IndexByte(out[i:], '>')
-	if end < 0 {
-		return out
-	}
-	at := i + end + 1
 	js, err := json.Marshal(map[string]any{"imports": m})
 	if err != nil {
-		return out
+		return ""
 	}
 	// encoding/json escapes <, > and & already, so the map cannot close the
 	// script element it sits in.
-	script := `<script type="importmap" nonce="` + nonce + `">` + string(js) + `</script>`
-	res := make([]byte, 0, len(out)+len(script))
-	res = append(res, out[:at]...)
-	res = append(res, script...)
-	return append(res, out[at:]...)
+	return `<script type="importmap" nonce="` + nonce + `">` + string(js) + `</script>`
 }

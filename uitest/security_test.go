@@ -155,6 +155,10 @@ func TestUIBundledIslandLoadsItsPieces(t *testing.T) {
 			s.Click("button")
 			s.WantText("[data-estado]", "Com luz.")
 			s.WaitJS("the light came on demand", pieces+`.some((n) => n.includes("/luz-"))`)
+			s.WaitJS("the model arrived", `document.querySelector("[data-trilha-island]").dataset.modelo === "pronto"`)
+			const models = `performance.getEntriesByType("resource").map((e) => e.name).filter((n) => n.includes("/modelos/"))`
+			s.WaitJS("the model and what it refers to have a version and came once",
+				`((m) => ["gltf", "bin", "png"].every((x) => m.filter((n) => n.includes("." + x + "?v=")).length === 1) && m.length === 3)(`+models+`)`)
 		} else {
 			s.WantText("[data-estado]", "Seu navegador não tem aceleração gráfica.")
 		}

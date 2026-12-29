@@ -96,6 +96,26 @@ Commite o `public/islands/` e o `islands/bundle.lock`, e deixe o `node_modules` 
 `go build`, o `trilha check` e a imagem Docker não precisam de node. [O que cada comando faz com o
 pacote](/pt/referencia/cli#com-um-empacotador) está na referência.
 
+## Carregue modelos e texturas
+
+O `c.IslandAssets("/modelos/*")` entre os filhos dá à ilha o endereço versionado de cada arquivo da
+pasta:
+
+```go
+			c.IslandAssets("/modelos/*"),
+```
+
+```js
+import { LoadingManager } from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+
+const gerente = new LoadingManager();
+gerente.setURLModifier(island.assetURL); // o .bin e as texturas que o .gltf cita
+new GLTFLoader(gerente).load(island.asset("/modelos/piramide.gltf"), (gltf) => cena.add(gltf.scene));
+```
+
+O [`c.Preload`](/pt/referencia/ctx#o-que-desce-primeiro) começa a baixar o modelo junto com a página.
+
 ## O que vigiar
 
 - **O tamanho.** Só o three.js dá uns 125 KB comprimidos. Ponha `"trilha": { "maxGzipKB": 200 }` no

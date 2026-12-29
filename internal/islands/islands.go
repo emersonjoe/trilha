@@ -16,6 +16,8 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -34,6 +36,10 @@ type Island struct {
 	Src  string // the module path, as written: "/editor.js"
 	Type string // the TypeScript interface name, empty when the props are unknown
 	From string // the Go type the props came from, for the doc comment
+	// Assets are the TypeScript literals of the files c.IslandAssets gave it,
+	// or a template (`/audio/${string}`) for a pattern that matches no file of
+	// public/: a mount, or a folder that is not on this machine.
+	Assets []string
 }
 
 // Object is a TypeScript interface written from a Go struct.
@@ -62,6 +68,7 @@ func Scan(root string) (*Result, error) {
 		return nil, err
 	}
 	s := &scanner{
+		root:    root,
 		fset:    token.NewFileSet(),
 		structs: map[string]*structDecl{},
 		byName:  map[string][]*structDecl{},
@@ -113,6 +120,7 @@ type structDecl struct {
 }
 
 type scanner struct {
+	root    string // the app directory; public/ is beside it
 	fset    *token.FileSet
 	files   []fileInfo
 	structs map[string]*structDecl       // dir + "." + name
@@ -284,8 +292,76 @@ func (s *scanner) callsIn(fi fileInfo, root ast.Node, fn *ast.FuncDecl) {
 		}
 		s.seen[src] = true
 		s.island(fi, src, call.Args[1], fn)
+		s.res.Islands[len(s.res.Islands)-1].Assets = s.assets(call.Args[2:])
 		return true
 	})
+}
+
+// assets reads c.IslandAssets("/models/**") among the children of an island.
+// A pattern that is not a literal leaves the type open.
+func (s *scanner) assets(children []ast.Expr) []string {
+	var out []string
+	for _, ch := range children {
+		call, ok := ch.(*ast.CallExpr)
+		if !ok {
+			continue
+		}
+		if sel, ok := call.Fun.(*ast.SelectorExpr); !ok || sel.Sel.Name != "IslandAssets" {
+			continue
+		}
+		for _, a := range call.Args {
+			lit, ok := a.(*ast.BasicLit)
+			if !ok || lit.Kind != token.STRING {
+				return nil
+			}
+			pattern, err := strconv.Unquote(lit.Value)
+			if err != nil {
+				return nil
+			}
+			out = append(out, s.assetTypes(pattern)...)
+		}
+	}
+	sort.Strings(out)
+	return slices.Compact(out)
+}
+
+func (s *scanner) assetTypes(pattern string) []string {
+	public := filepath.Join(filepath.Dir(s.root), "public")
+	re := globRegexp(pattern)
+	var out []string
+	_ = filepath.WalkDir(public, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil //nolint:nilerr // no public/ is no file
+		}
+		if p != public && strings.HasPrefix(d.Name(), ".") {
+			if d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		rel, _ := filepath.Rel(public, p)
+		if name := "/" + filepath.ToSlash(rel); !d.IsDir() && re.MatchString(name) {
+			out = append(out, strconv.Quote(name))
+		}
+		return nil
+	})
+	if len(out) > 0 {
+		return out
+	}
+	t := strings.NewReplacer("`", "", "\\", "", "$", "", "?", "*").Replace(path.Clean("/" + pattern))
+	for strings.Contains(t, "**") {
+		t = strings.ReplaceAll(t, "**", "*")
+	}
+	return []string{"`" + strings.ReplaceAll(t, "*", "${string}") + "`"}
+}
+
+// globRegexp is the one Ctx.Assets uses: "*" inside a folder, "**" across.
+func globRegexp(pattern string) *regexp.Regexp {
+	q := regexp.QuoteMeta(path.Clean("/" + pattern))
+	q = strings.ReplaceAll(q, `\*\*`, `.+`)
+	q = strings.ReplaceAll(q, `\*`, `[^/]*`)
+	q = strings.ReplaceAll(q, `\?`, `[^/]`)
+	return regexp.MustCompile("^" + q + "$")
 }
 
 func (s *scanner) island(fi fileInfo, src string, props ast.Expr, fn *ast.FuncDecl) {

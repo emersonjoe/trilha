@@ -4,11 +4,12 @@ import (
 	"bufio"
 	"bytes"
 	"compress/gzip"
+	"encoding/binary"
+	"hash/crc32"
+	"io"
 	"io/fs"
-	"mime"
 	"net"
 	"net/http"
-	"path"
 	"strconv"
 	"strings"
 	"sync"
@@ -43,12 +44,14 @@ func (c Compression) minSize() int {
 }
 
 // acceptsGzip reads Accept-Encoding: gzip, or *, with a q other than 0.
-func acceptsGzip(r *http.Request) bool {
+func acceptsGzip(r *http.Request) bool { return acceptsCoding(r, "gzip") }
+
+func acceptsCoding(r *http.Request, coding string) bool {
 	star := false
 	for _, part := range strings.Split(r.Header.Get("Accept-Encoding"), ",") {
 		name, params, _ := strings.Cut(strings.TrimSpace(part), ";")
 		name = strings.ToLower(strings.TrimSpace(name))
-		if name != "gzip" && name != "*" {
+		if name != coding && name != "*" {
 			continue
 		}
 		q := 1.0
@@ -60,7 +63,7 @@ func acceptsGzip(r *http.Request) bool {
 				}
 			}
 		}
-		if name == "gzip" {
+		if name == coding {
 			return q > 0 // an explicit gzip;q=0 overrules the star
 		}
 		star = q > 0
@@ -85,6 +88,8 @@ func compressible(ct string) bool {
 		return true
 	case strings.HasPrefix(mt, "application/") &&
 		(strings.HasSuffix(mt, "+json") || strings.HasSuffix(mt, "+xml")):
+		return true
+	case mt == "model/gltf+json":
 		return true
 	}
 	return false
@@ -314,13 +319,6 @@ func (a *App) serveStaticGzip(w http.ResponseWriter, req *http.Request, fsys fs.
 		(req.Method != http.MethodGet && req.Method != http.MethodHead) {
 		return false
 	}
-	ct := staticType(file)
-	if ct == "" {
-		ct = mime.TypeByExtension(path.Ext(file))
-	}
-	if !compressible(ct) {
-		return false
-	}
 	gz, ok := a.staticGzip.get(name+"\x00"+version, func() ([]byte, bool) {
 		raw, err := fs.ReadFile(fsys, file)
 		if err != nil || len(raw) < a.cfg.Compression.minSize() || len(raw) > staticGzipMaxFile {
@@ -335,9 +333,98 @@ func (a *App) serveStaticGzip(w http.ResponseWriter, req *http.Request, fsys fs.
 	if !ok {
 		return false
 	}
-	h := w.Header()
-	h.Set("Content-Type", ct)
-	markGzip(h)
-	http.ServeContent(w, req, file, time.Time{}, bytes.NewReader(gz))
+	serveEncoded(w, req, "gzip", file, bytes.NewReader(gz), int64(len(gz)))
 	return true
+}
+
+// serveEncoded answers with a body that is already compressed. ServeContent
+// leaves Content-Length out when there is a Content-Encoding; here the length
+// is known, and a loading bar needs it.
+func serveEncoded(w http.ResponseWriter, req *http.Request, coding, file string, body io.ReadSeeker, size int64) {
+	h := w.Header()
+	h.Set("Content-Encoding", coding)
+	h.Set("Content-Length", strconv.FormatInt(size, 10))
+	addVary(h, "Accept-Encoding")
+	weakETag(h)
+	http.ServeContent(w, req, file, time.Time{}, body)
+}
+
+// servePrecompressed answers with hero.glb.br or hero.glb.gz when the project
+// left one beside hero.glb, which is how a big file goes out compressed without
+// being compressed on every request (#344). Only in production: in dev the
+// original is what is being edited. A .gz says the size and the checksum of
+// what it holds, so one made from an older file is noticed and left alone; a
+// .br says nothing, and making it from the current file is up to the build.
+func (a *App) servePrecompressed(w http.ResponseWriter, req *http.Request, fsys fs.FS, file, name, version string) bool {
+	if a.cfg.Compression.Disabled || a.cfg.Env == Dev || version == "" || req.Header.Get("Range") != "" ||
+		(req.Method != http.MethodGet && req.Method != http.MethodHead) {
+		return false
+	}
+	for _, c := range [][2]string{{"br", ".br"}, {"gzip", ".gz"}} {
+		if !acceptsCoding(req, c[0]) {
+			continue
+		}
+		key := name + c[1] + "\x00" + version
+		fresh, seen := a.siblings.Load(key)
+		if !seen {
+			fresh = siblingFresh(fsys, file, c[1])
+			if fresh == false {
+				if _, err := fs.Stat(fsys, file+c[1]); err == nil {
+					a.log.Warn("trilha: compressed file does not match the original and is not served", "file", "/"+name+c[1])
+				}
+			}
+			a.siblings.Store(key, fresh)
+		}
+		if fresh != true {
+			continue
+		}
+		f, err := fsys.Open(file + c[1])
+		if err != nil {
+			continue
+		}
+		defer f.Close()
+		st, err := f.Stat()
+		body, ok := f.(io.ReadSeeker)
+		if err != nil || !ok {
+			continue
+		}
+		serveEncoded(w, req, c[0], file, body, st.Size())
+		return true
+	}
+	return false
+}
+
+// siblingFresh says whether file+ext can stand for file. The trailer of a gzip
+// member is the CRC-32 and the length of the original (RFC 1952 §2.3.1).
+func siblingFresh(fsys fs.FS, file, ext string) bool {
+	st, err := fs.Stat(fsys, file+ext)
+	if err != nil || st.IsDir() {
+		return false
+	}
+	if ext != ".gz" {
+		return true
+	}
+	z, err := fsys.Open(file + ext)
+	if err != nil {
+		return false
+	}
+	defer z.Close()
+	var tail [8]byte
+	if s, ok := z.(io.ReadSeeker); !ok {
+		return false
+	} else if _, err := s.Seek(-8, io.SeekEnd); err != nil {
+		return false
+	}
+	if _, err := io.ReadFull(z, tail[:]); err != nil {
+		return false
+	}
+	f, err := fsys.Open(file)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	sum := crc32.NewIEEE()
+	n, err := io.Copy(sum, f)
+	return err == nil && binary.LittleEndian.Uint32(tail[:4]) == sum.Sum32() &&
+		binary.LittleEndian.Uint32(tail[4:]) == uint32(n)
 }

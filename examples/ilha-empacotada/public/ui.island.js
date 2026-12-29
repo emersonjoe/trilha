@@ -56,8 +56,34 @@
       if (res.status === 422) throw new IslandInvalid(res.status, detail, body, (body && body.fields) || {});
       throw new IslandError(res.status, detail, body);
     };
+    // asset turns a path of public/ into the address with the version of the
+    // file, from the list the server wrote for c.IslandAssets. It also finds a
+    // file by its whole address, which is what a loader has in hand when a
+    // .gltf points at a .bin by a relative path.
+    let known = null;
+    const lookup = (p) => {
+      if (!known) {
+        known = new Map();
+        const list = JSON.parse(el.getAttribute("data-trilha-assets") || "{}");
+        for (const [name, to] of Object.entries(list)) {
+          known.set(name, to);
+          const u = new URL(to, location.href);
+          known.set(u.origin + u.pathname, to);
+        }
+      }
+      if (known.has(p)) return known.get(p);
+      let u;
+      try { u = new URL(p, location.href); } catch (e) { return ""; }
+      return known.get(u.origin + u.pathname) || "";
+    };
     return {
       csrf: () => token(el),
+      asset: (p) => {
+        const to = lookup(p);
+        if (!to) console.warn("trilha: island.asset does not know", p, "— declare its folder with c.IslandAssets");
+        return to || p;
+      },
+      assetURL: (url) => lookup(url) || url,
       signal: ac.signal,
       send,
       get: (url) => send("GET", url),
@@ -104,6 +130,21 @@
     watcher.observe(document, { childList: true, subtree: true });
   };
 
+  // whenNear waits for an island marked with IslandLazy to come within half a
+  // screen of the viewport; any other goes at once.
+  const whenNear = (el, signal) => {
+    if (!el.hasAttribute("data-trilha-lazy") || !window.IntersectionObserver) return Promise.resolve();
+    return new Promise((done) => {
+      const io = new IntersectionObserver((seen) => {
+        if (!seen.some((e) => e.isIntersecting)) return;
+        io.disconnect();
+        done();
+      }, { rootMargin: "50% 0px" });
+      io.observe(el);
+      signal.addEventListener("abort", () => io.disconnect());
+    });
+  };
+
   // mount imports each island's module once. The mark is what keeps an element
   // from mounting twice when this runs again after a swap.
   const mount = (root) => {
@@ -120,7 +161,7 @@
       // inside a fragment that gets swapped stops writing to what is gone.
       const ac = new AbortController();
       watch(el, ac);
-      import(src)
+      whenNear(el, ac.signal).then(() => import(src))
         .then((mod) => {
           if (typeof mod.default !== "function") {
             console.error("trilha: island without a default export:", src);
