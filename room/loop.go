@@ -95,7 +95,27 @@ func (l Loop) Run(ctx context.Context, step func(tick uint64) error) error {
 }
 
 // Loop runs step every so often until ctx ends, step fails, or the room is
-// over, with the metrics of the hub. For the other knobs, use Loop itself.
+// over, with the metrics of the hub. For the other knobs, use LoopWith.
 func (r *Room[K, M]) Loop(ctx context.Context, every time.Duration, step func(tick uint64) error) error {
-	return Loop{Every: every, Took: r.m.took, Skipped: r.m.skipped}.Run(ctx, step)
+	return r.LoopWith(ctx, Loop{Every: every}, step)
+}
+
+// LoopWith is Loop with the knobs of l. Took and Skipped are called beside the
+// metrics of the hub, on the goroutine of the step: a room that records a
+// replay or tells its members about a jump does it in Skipped.
+func (r *Room[K, M]) LoopWith(ctx context.Context, l Loop, step func(tick uint64) error) error {
+	took, skipped := l.Took, l.Skipped
+	l.Took = func(d time.Duration) {
+		r.m.took(d)
+		if took != nil {
+			took(d)
+		}
+	}
+	l.Skipped = func(n int) {
+		r.m.skipped(n)
+		if skipped != nil {
+			skipped(n)
+		}
+	}
+	return l.Run(ctx, step)
 }

@@ -43,6 +43,7 @@ import (
 	"runtime/debug"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/emersonjoe/trilha"
@@ -64,6 +65,8 @@ const (
 var (
 	// ErrSlow ended a member whose queue filled up, under Disconnect.
 	ErrSlow = errors.New("room: the member did not keep up")
+	// ErrReplaced ended a member whose who joined again, under OnePerWho.
+	ErrReplaced = errors.New("room: the same person joined again")
 	// ErrClosed ended a member because its room did: Run returned, or the hub
 	// is closing. Join answers it too, after Close.
 	ErrClosed = errors.New("room: closed")
@@ -88,6 +91,13 @@ type Options[K comparable, M any] struct {
 	Buffer int
 	// Slow is what a full buffer does.
 	Slow Slow
+	// OnePerWho keeps one member per who: joining again ends the older one
+	// with ErrReplaced and takes its place, even in a full room. It is what a
+	// game wants — two tabs would command one hero, and the ghost of a dropped
+	// connection would hold the seat of whoever is coming back. who then has
+	// to come from the session: with a name the client picks, anybody throws
+	// anybody out.
+	OnePerWho bool
 	// MaxMembers is how many members a room takes (0 = no limit).
 	MaxMembers int
 	// Logger reports the rooms that failed; Attach fills it in.
@@ -135,8 +145,8 @@ func (h *Hub[K, M]) Attach(a *trilha.App, name string) {
 }
 
 // Join puts who in the room of key, creating the room if it is the first. who
-// is what Presence lists; the same who may join twice, as two tabs do. Leave
-// has to be called, so defer it.
+// is what Presence lists; the same who may join twice, as two tabs do, unless
+// Options.OnePerWho. Leave has to be called, so defer it.
 func (h *Hub[K, M]) Join(key K, who string) (*Member[K, M], error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -157,6 +167,14 @@ func (h *Hub[K, M]) Join(key K, who string) (*Member[K, M], error) {
 	m := &Member[K, M]{room: r, who: who, c: make(chan M, h.o.Buffer), done: make(chan struct{})}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if h.o.OnePerWho {
+		for _, old := range r.members {
+			if old.who == who {
+				r.remove(old, ErrReplaced)
+				break
+			}
+		}
+	}
 	if h.o.MaxMembers > 0 && len(r.members) >= h.o.MaxMembers {
 		return nil, ErrFull
 	}
@@ -311,7 +329,9 @@ type Said[K comparable, M any] struct {
 }
 
 // Inbox takes what the members said since the last call, in the order it
-// arrived. A loop of fixed steps asks once per step.
+// arrived. A loop of fixed steps asks once per step. The order between two
+// members is the network's and the scheduler's, so to replay a room record what
+// Inbox gave each step, and not what the connections received.
 func (r *Room[K, M]) Inbox() []Said[K, M] {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -387,6 +407,7 @@ func (r *Room[K, M]) push(m *Member[K, M], msg M) bool {
 		default:
 		}
 		r.m.dropped()
+		m.dropped.Add(1)
 		if r.hub.o.Slow == Disconnect {
 			return false
 		}
@@ -417,12 +438,13 @@ func (r *Room[K, M]) remove(m *Member[K, M], why error) bool {
 
 // Member is one connection in a room.
 type Member[K comparable, M any] struct {
-	room *Room[K, M]
-	who  string
-	c    chan M
-	done chan struct{}
-	err  error // written before done closes
-	said int   // messages of this member in the inbox; room.mu
+	room    *Room[K, M]
+	who     string
+	c       chan M
+	done    chan struct{}
+	err     error // written before done closes
+	dropped atomic.Uint64
+	said    int // messages of this member in the inbox; room.mu
 }
 
 // Who is the name the member joined with.
@@ -461,7 +483,21 @@ func (m *Member[K, M]) C() <-chan M { return m.c }
 // Done is closed when the member is out of the room, by Leave or by the room.
 func (m *Member[K, M]) Done() <-chan struct{} { return m.done }
 
-// Err says why the member is out: ErrSlow, ErrClosed, or nil after Leave and
+// Dropped counts the messages this member lost to a full queue since it joined.
+// With DropOldest it is how the writer of a room that sends differences knows
+// the state on the other side is no longer whole, and asks for all of it:
+//
+//	var lost uint64
+//	for msg := range m.C() {
+//		if n := m.Dropped(); n != lost {
+//			lost = n
+//			m.Say(resync) // Run answers with said.From.Send(everything)
+//		}
+//		…
+//	}
+func (m *Member[K, M]) Dropped() uint64 { return m.dropped.Load() }
+
+// Err says why the member is out: ErrSlow, ErrReplaced, ErrClosed, or nil after Leave and
 // while it is still in.
 func (m *Member[K, M]) Err() error {
 	select {

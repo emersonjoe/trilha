@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http/httptest"
 	"runtime"
 	"slices"
 	"strings"
@@ -309,5 +310,78 @@ func TestLoopStopsWithTheContext(t *testing.T) {
 	err := Loop{Every: time.Hour}.Run(ctx, func(uint64) error { n++; cancel(); return nil })
 	if !errors.Is(err, context.Canceled) || n != 1 {
 		t.Fatal(err, n)
+	}
+}
+
+// Coming back takes the place of the connection that is still there, in a full
+// room too, and nobody else's (#340, asked by the first game on it).
+func TestOnePerWho(t *testing.T) {
+	h := New(Options[string, int]{OnePerWho: true, MaxMembers: 2})
+	old, other := join(t, h, "x", "ana"), join(t, h, "x", "bia")
+	now := join(t, h, "x", "ana")
+	if !errors.Is(old.Err(), ErrReplaced) || other.Err() != nil || now.Err() != nil {
+		t.Fatalf("old %v, other %v, new %v", old.Err(), other.Err(), now.Err())
+	}
+	if _, err := h.Join("x", "caio"); !errors.Is(err, ErrFull) {
+		t.Fatalf("a third person: %v", err)
+	}
+	old.Leave() // the ghost's defer must not take the new one out, nor end the room
+	if got := fmt.Sprint(h.Presence("x")); got != "[bia ana]" {
+		t.Fatalf("presence %s", got)
+	}
+	if n := h.Broadcast("x", 7); n != 2 || <-now.C() != 7 || old.Say(1) {
+		t.Fatalf("broadcast reached %d", n)
+	}
+	// Alone in the room, the change of connection is not the room emptying.
+	solo := join(t, h, "y", "ana")
+	r := solo.Room()
+	if again := join(t, h, "y", "ana"); again.Room() != r || h.Room("y") != r {
+		t.Fatal("the room ended while its only member reconnected")
+	}
+}
+
+func TestDroppedCountsWhatTheMemberLost(t *testing.T) {
+	h := New(Options[string, int]{Buffer: 4})
+	stuck, live := join(t, h, "x", "stuck"), join(t, h, "x", "live")
+	for i := 0; i < 10; i++ {
+		h.Broadcast("x", i)
+		<-live.C()
+	}
+	if stuck.Dropped() != 6 || live.Dropped() != 0 {
+		t.Fatalf("stuck lost %d, live %d", stuck.Dropped(), live.Dropped())
+	}
+}
+
+// Who asks for Skipped goes on having the metrics of the hub.
+func TestLoopWithKeepsTheMetrics(t *testing.T) {
+	a := trilha.New(trilha.Config{Logger: quiet(), Env: trilha.Prod, Observability: trilha.Observability{Metrics: "/metrics", Token: strings.Repeat("m", 32)}})
+	stop, told, steps := errors.New("stop"), 0, 0
+	ended := make(chan error, 1)
+	h := New(Options[string, int]{Run: func(ctx context.Context, r *Room[string, int]) error {
+		c := &fakeClock{now: time.Unix(0, 0)}
+		ended <- r.LoopWith(ctx, Loop{Every: time.Second, MaxSteps: 2, Clock: c,
+			Skipped: func(n int) { told += n }, Took: func(time.Duration) { steps++ },
+		}, func(tick uint64) error {
+			if tick == 0 {
+				c.now = c.now.Add(10 * time.Second)
+			}
+			if tick == 5 {
+				return stop
+			}
+			return nil
+		})
+		return nil
+	}})
+	h.Attach(a, "m")
+	defer h.Close()
+	join(t, h, "x", "p")
+	if err := <-ended; !errors.Is(err, stop) || told == 0 || steps != 5 {
+		t.Fatalf("%v, told of %d, %d steps", err, told, steps)
+	}
+	rec, req := httptest.NewRecorder(), httptest.NewRequest("GET", "/metrics", nil)
+	req.Header.Set("Authorization", "Bearer "+strings.Repeat("m", 32))
+	a.Handler().ServeHTTP(rec, req)
+	if want := fmt.Sprintf(`trilha_room_steps_skipped_total{hub="m"} %d`, told); !strings.Contains(rec.Body.String(), want) {
+		t.Fatalf("no %s in\n%s", want, rec.Body)
 	}
 }

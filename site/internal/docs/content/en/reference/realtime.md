@@ -126,6 +126,7 @@ m.Say(msg)
 | `Buffer` | 32 | messages waiting for one member, and from one member |
 | `Slow` | `DropOldest` | what a full queue does |
 | `MaxMembers` | — | over it, `Join` answers `ErrFull` |
+| `OnePerWho` | false | joining again ends the older connection with `ErrReplaced` and takes its place, in a full room too: for a game, where two tabs would command one hero. Take the name from the session, or anybody throws anybody out |
 
 `r.Presence()` lists who is in the room, once each, in order of arrival. `h.Broadcast(key, msg)`, `h.Presence(key)`, `h.Room(key)` and `h.Keys()` are for a route that is not in it — the admin's notice, the list of open matches. `Member.Send` queues for one member alone. A `Run` that waits for its members instead of for the clock selects on `r.Arrived()`.
 
@@ -133,9 +134,13 @@ m.Say(msg)
 
 Every member gets the messages in the order `Broadcast` was called, the same order for all. `Broadcast` never waits: a member whose queue is full loses its **oldest** message under `DropOldest`, right when each message is the whole state; under `Disconnect` it is out with `ErrSlow`, right when a lost message leaves it wrong. Never a swap, in either one.
 
+A room that sends differences under `DropOldest` has to send the whole state to whoever lost one. The writer sees it in `m.Dropped()`, which counts what this member lost, and asks with `m.Say`; `Run` answers with `said.From.Send`.
+
+Between two members, the order of `Inbox` is the network's. To replay a room, record what `Inbox` gave at each step, and not what each connection received.
+
 ### The loop
 
-`r.Loop` runs the step at a fixed rate that does not drift: a late step is paid with steps in a row, up to five, and what is owed beyond that is forgiven and counted. A step is always the same length of simulated time. `room.Loop{…}` is the same thing outside a room, with `MaxSteps` and a `Clock` to replace in a test.
+`r.Loop` runs the step at a fixed rate that does not drift: a late step is paid with steps in a row, up to five, and what is owed beyond that is forgiven and counted. A step is always the same length of simulated time. `r.LoopWith(ctx, room.Loop{…}, step)` takes the other knobs — `MaxSteps`, `Took`, and `Skipped`, which tells the room of the steps forgiven — and keeps the metrics. `room.Loop{…}.Run` is the same thing outside a room, with a `Clock` to replace in a test.
 
 ## App.Service
 

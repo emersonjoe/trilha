@@ -3,6 +3,18 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); semantic
 versioning. This file is written in English only.
 
+## 0.180.0 — 2026-12-29
+
+What the first game on `room` asked for (#340).
+
+### Added
+
+- **`room.Options.OnePerWho`**: joining again ends the older connection with `ErrReplaced` and takes its
+  place, in a full room too.
+- **`Member.Dropped()`** counts the messages a member lost, so a room that sends differences knows when to
+  send the whole state.
+- **`Room.LoopWith`** takes the knobs of `Loop`, `Skipped` among them, and keeps the metrics of the hub.
+
 ## 0.179.1 — 2026-12-29
 
 ### Fixed

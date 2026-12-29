@@ -1649,6 +1649,7 @@ pkg room, method (*Hub) Presence(K) []string
 pkg room, method (*Hub) Room(K) *Room[K, M]
 pkg room, method (*Member) C() <-chan M
 pkg room, method (*Member) Done() <-chan struct{}
+pkg room, method (*Member) Dropped() uint64
 pkg room, method (*Member) Err() error
 pkg room, method (*Member) Leave()
 pkg room, method (*Member) Room() *Room[K, M]
@@ -1660,6 +1661,7 @@ pkg room, method (*Room) Broadcast(M) int
 pkg room, method (*Room) Inbox() []Said[K, M]
 pkg room, method (*Room) Key() K
 pkg room, method (*Room) Loop(context.Context, time.Duration, func(uint64) error) error
+pkg room, method (*Room) LoopWith(context.Context, Loop, func(uint64) error) error
 pkg room, method (*Room) Presence() []string
 pkg room, method (Loop) Run(context.Context, func(uint64) error) error
 pkg room, type Clock interface
@@ -1677,6 +1679,7 @@ pkg room, type Options struct, Buffer int
 pkg room, type Options struct, Linger time.Duration
 pkg room, type Options struct, Logger *slog.Logger
 pkg room, type Options struct, MaxMembers int
+pkg room, type Options struct, OnePerWho bool
 pkg room, type Options struct, Run func(context.Context, *Room[K, M]) error
 pkg room, type Options struct, Slow Slow
 pkg room, type Options[K comparable, M any] struct
@@ -1687,6 +1690,7 @@ pkg room, type Said[K comparable, M any] struct
 pkg room, type Slow int
 pkg room, var ErrClosed
 pkg room, var ErrFull
+pkg room, var ErrReplaced
 pkg room, var ErrSlow
 pkg task, const Done State
 pkg task, const Failed State

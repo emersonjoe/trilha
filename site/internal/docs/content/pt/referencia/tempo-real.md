@@ -126,6 +126,7 @@ m.Say(msg)
 | `Buffer` | 32 | mensagens esperando por um membro, e vindas de um membro |
 | `Slow` | `DropOldest` | o que uma fila cheia faz |
 | `MaxMembers` | — | acima, o `Join` responde `ErrFull` |
+| `OnePerWho` | false | entrar de novo encerra a conexão mais velha com `ErrReplaced` e fica com o lugar dela, mesmo na sala cheia: para um jogo, em que duas abas comandariam um herói. Tire o nome da sessão, ou qualquer um derruba qualquer um |
 
 O `r.Presence()` lista quem está na sala, uma vez cada, por ordem de chegada. `h.Broadcast(chave, msg)`, `h.Presence(chave)`, `h.Room(chave)` e `h.Keys()` são para uma rota que não está nela — o aviso do administrador, a lista de partidas abertas. O `Member.Send` enfileira só para um membro. Um `Run` que espera pelos membros, e não pelo relógio, faz `select` em `r.Arrived()`.
 
@@ -133,9 +134,13 @@ O `r.Presence()` lista quem está na sala, uma vez cada, por ordem de chegada. `
 
 Todo membro recebe as mensagens na ordem em que o `Broadcast` foi chamado, a mesma para todos. O `Broadcast` nunca espera: um membro com a fila cheia perde a mensagem **mais antiga** com `DropOldest`, certo quando cada mensagem é o estado inteiro; com `Disconnect` ele sai com `ErrSlow`, certo quando uma mensagem perdida o deixa errado. Troca de ordem, em nenhum dos dois.
 
+Uma sala que manda diferenças com `DropOldest` precisa mandar o estado inteiro a quem perdeu uma. Quem escreve vê isso no `m.Dropped()`, que conta o que este membro perdeu, e pede com `m.Say`; o `Run` responde com `said.From.Send`.
+
+Entre dois membros, a ordem do `Inbox` é a da rede. Para repetir uma sala, grave o que o `Inbox` deu em cada passo, e não o que cada conexão recebeu.
+
 ### O laço
 
-O `r.Loop` roda o passo num ritmo fixo que não deriva: um atraso é pago com passos seguidos, até cinco, e o que se deve além disso é perdoado e contado. Um passo é sempre o mesmo tanto de tempo simulado. O `room.Loop{…}` é a mesma coisa fora de uma sala, com `MaxSteps` e um `Clock` para trocar num teste.
+O `r.Loop` roda o passo num ritmo fixo que não deriva: um atraso é pago com passos seguidos, até cinco, e o que se deve além disso é perdoado e contado. Um passo é sempre o mesmo tanto de tempo simulado. O `r.LoopWith(ctx, room.Loop{…}, passo)` recebe os outros ajustes — `MaxSteps`, `Took` e `Skipped`, que avisa a sala dos passos perdoados — e mantém as métricas. O `room.Loop{…}.Run` é a mesma coisa fora de uma sala, com um `Clock` para trocar num teste.
 
 ## App.Service
 
