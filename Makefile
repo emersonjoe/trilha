@@ -1,4 +1,4 @@
-.PHONY: test test-otel test-realtime test-bundle test-ui test-ui-install test-ui-a test-sql vet fmt security example dev-example golden api reload race fuzz fuzz-long bench bench-results bench-agent bench-agent-agents bench-agent-dry bench-agent-measure bench-agent-verify release spec-status
+.PHONY: test test-otel test-realtime test-bundle test-wasm test-ui test-ui-install test-ui-a test-sql vet fmt security example dev-example golden api reload race fuzz fuzz-long bench bench-results bench-agent bench-agent-agents bench-agent-dry bench-agent-measure bench-agent-verify release spec-status
 
 GOVULNCHECK_VERSION ?= v1.1.4
 SECURITY_GO_VERSION ?= go1.26.12
@@ -31,6 +31,12 @@ test-realtime:
 test-bundle:
 	test -z "$$(gofmt -l examples/ilha-empacotada)"
 	cd examples/ilha-empacotada && go vet ./... && go test -count=1 ./... && go run github.com/emersonjoe/trilha/cmd/trilha islands build --check
+
+# O exemplo de Go no navegador: compila o pacote para WebAssembly e roda os
+# testes dele nos dois lados. O lado WebAssembly roda no node.
+test-wasm:
+	test -z "$$(gofmt -l examples/ilha-go)"
+	cd examples/ilha-go && go run github.com/emersonjoe/trilha/cmd/trilha wasm build && go vet ./... && go test -count=1 ./... && go run github.com/emersonjoe/trilha/cmd/trilha wasm test
 
 # Testes de UI, camada A (spec 164): o HTML servido, sem navegador — retrato
 # normalizado, token CSRF, nonce, cookies, foco do 422. Já roda dentro do

@@ -55,3 +55,10 @@ Segurança percebida: as props das ilhas de trás do login ficam legíveis de fo
 - **SC-001** A folha da página sai versionada no `<head>` dela e em nenhum outro.
 - **SC-002** Página `Bare` não contém `ui-header`; a vizinha contém.
 - **SC-003** O binário de produção responde 404 em `/islands.d.ts`.
+
+## Evidências
+
+| Nível | Comando | Passaram | Falharam | Pularam |
+|---|---|---|---|---|
+| Unidade + integração + e2e da CLI + site | `go test -json ./...` (com subtestes) | 1744 | 0 | 2 |
+| Navegador | `uitest/` (motor: Chromium) | 51 cenários | 0 | 0 |

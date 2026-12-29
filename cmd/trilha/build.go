@@ -52,6 +52,9 @@ func cmdBuild(args []string) error {
 		return err
 	}
 	start := time.Now()
+	if err := reportWasm(p.Root); err != nil {
+		return err
+	}
 	if _, err := writeManifest(p.Root); err != nil {
 		return err
 	}

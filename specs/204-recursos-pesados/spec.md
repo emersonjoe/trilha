@@ -55,3 +55,9 @@ app antes dos arquivos.
 - **SC-001** Com `AssetBases`, o `c.Asset` devolve a origem externa e a CSP a inclui só para dados.
 - **SC-002** O binário não contém os arquivos da pasta marcada e contém o manifesto.
 - **SC-003** O `push` manda só o que mudou; o `--check` reprova arquivo ausente ou de outra versão.
+
+## Evidências
+
+| Nível | Comando | Passaram | Falharam | Pularam |
+|---|---|---|---|---|
+| Unidade + integração + e2e da CLI + site | `go test -json ./...` (com subtestes) | 1751 | 0 | 2 |

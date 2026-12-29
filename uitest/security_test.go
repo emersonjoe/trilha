@@ -1,6 +1,7 @@
 package uitest_test
 
 import (
+	"os/exec"
 	"strings"
 	"testing"
 
@@ -166,6 +167,30 @@ func TestUIBundledIslandLoadsItsPieces(t *testing.T) {
 		if v := s.CSPViolations(); len(v) > 0 {
 			s.Fail(uitest.Failure{Step: "CSP", Want: "no violation", Got: strings.Join(v, "; "),
 				Fix: "a bundled island needs nothing beyond script-src 'self'"})
+		}
+	})
+}
+
+// The island runs the same Go package as the route, compiled to WebAssembly,
+// and both arrive at the same bits (#342).
+func TestUIGoIslandAgreesWithTheServer(t *testing.T) {
+	uitest.RequireBrowsers(t)
+	build := exec.Command("go", "run", "github.com/emersonjoe/trilha/cmd/trilha", "wasm", "build")
+	build.Dir = "../examples/ilha-go"
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("trilha wasm build: %v\n%s", err, out)
+	}
+	uitest.RunWith(t, "../examples/ilha-go", uitest.Config{Env: env}, func(s *uitest.Session) {
+		s.Navigate("/")
+		s.WantText("[data-estado]", "Pronto.")
+		for i := 0; i < 2; i++ {
+			s.Eval(`(document.querySelector("[data-estado]").textContent = "", 0)`, nil)
+			s.Click("button")
+			s.WantText("[data-estado]", "O servidor confirmou.")
+		}
+		s.WaitJS("the .wasm has its version", `performance.getEntriesByType("resource").some((e) => e.name.includes("/wasm/sim.wasm?v="))`)
+		if v := s.CSPViolations(); len(v) > 0 {
+			s.Fail(uitest.Failure{Step: "CSP", Want: "no violation", Got: strings.Join(v, "; "), Fix: "the page asks for WebAssembly with c.AllowWasm()"})
 		}
 	})
 }

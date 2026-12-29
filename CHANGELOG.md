@@ -3,6 +3,23 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); semantic
 versioning. This file is written in English only.
 
+## 0.179.0 — 2026-12-29
+
+One Go package on the server and in the browser (spec 205, #342).
+
+### Added
+
+- **A Go package in `wasm/<name>/` is compiled for the browser** by `trilha build` and `trilha dev`: a
+  `.wasm`, a module that loads it and turns its exported functions into JavaScript ones, and their
+  types. The server imports the same package. Standard library only, and the `wasm_exec.js` of the Go
+  in use comes along.
+- Numeric slices cross as typed arrays with one copy; structs cross as JSON; an error or a panic becomes
+  an exception.
+- **`trilha wasm test`** runs the tests of `wasm/` twice, here and compiled to WebAssembly under node, so
+  a value that differs on one side fails.
+- `trilha check` compiles these packages and holds the size of `//trilha:wasm maxGzipKB=N`.
+- Cookbook: Go in the browser, with when not to use it; `examples/ilha-go`.
+
 ## 0.178.0 — 2026-12-29
 
 Heavy files out of the binary, with the same addresses (spec 204, #346).

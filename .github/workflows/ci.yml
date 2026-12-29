@@ -118,6 +118,8 @@ jobs:
       - run: make test-sql
         env:
           SQLTEST_POSTGRES: "1"
+      # Here because this runner has node, which the other jobs do not count on.
+      - run: make test-wasm
   security:
     runs-on: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.RUNNER_CI || 'ubuntu-latest' }}
     steps:

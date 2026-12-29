@@ -39,6 +39,7 @@ trilha version
 | `export` | `gen` + `go build` + executa com `TRILHA_EXPORT` para gerar HTML estático |
 | `openapi` | escreve o documento OpenAPI 3.1 das rotas de API (`-o -` na saída padrão) |
 | `routes` | imprime `MÉTODOS PADRÃO ORIGEM` para cada rota |
+| `wasm build`, `wasm test` | compila os pacotes Go de `wasm/` para o navegador, ou roda os testes deles dos dois lados |
 | `islands build` | compila `islands/*.ts` para `public/` com o `tsc` do projeto, ou roda o empacotador do `islands/package.json`; `--check` compara |
 | `check` | o portão único: `gen`, `gofmt`, `vet`, `test`, `audit` e `openapi`, nesta ordem, parando na primeira falha |
 | `ctx` | o mapa do projeto — rotas, API, tipos, setup — numa leitura só, em Markdown ou JSON |
@@ -607,6 +608,33 @@ O `trilha audit` avisa quando `public/` põe mais de 50 MB no binário, com os d
 quando um arquivo acima de 4 MB não tem [cópia comprimida](/pt/referencia/app#estaticos) ao
 lado.
 
+## trilha wasm
+
+Um pacote Go em `wasm/<nome>/` roda dos dois lados: o servidor o importa, e o navegador o roda compilado
+para WebAssembly.
+
+```bash
+trilha wasm build   # wasm/sim/ → public/wasm/sim.wasm, sim.js e sim.d.ts
+trilha wasm test    # os testes de wasm/, aqui e compilados para WebAssembly (precisa de node)
+```
+
+O `trilha build` e o `trilha dev` fazem o primeiro sozinhos. A saída leva o `wasm_exec.js` do Go que a
+fez, depende dessa versão e não é commitada: a pasta traz o próprio `.gitignore`. Por isso um `go build`
+puro precisa do `trilha wasm build` antes.
+
+Toda função exportada do pacote vira uma função do módulo, com a primeira letra minúscula:
+
+| Em Go | Em JavaScript | Como atravessa |
+|---|---|---|
+| `bool`, `string`, números, e os tipos definidos sobre eles | `boolean`, `string`, `number` | direto; um inteiro acima de 2⁵³ perde dígitos |
+| `[]byte`, `[]float32`, `[]float64`, `[]int32` | `Uint8Array`, `Float32Array`, `Float64Array`, `Int32Array` | uma cópia em cada sentido |
+| structs, mapas e outras fatias | objetos e arrays, com o tipo do struct | JSON |
+| um último resultado do tipo `error`, ou um pânico | uma exceção | |
+
+A função variádica, genérica, que devolve dois valores além do erro, ou que recebe função, canal ou
+interface fica de fora, e o build avisa. `//trilha:wasm maxGzipKB=700` no pacote é um limite de tamanho
+que o `trilha check` cobra. A receita está em [Go no navegador](/pt/receitas/go-no-navegador).
+
 ## trilha migrate
 
 Lê um projeto Next.js e grava as duas coisas mecânicas de uma migração: a árvore de pastas do
@@ -772,8 +800,9 @@ O que é deduzido e as diretivas `openapi:` estão em [APIs](/pt/aprender/api#do
 
 ## trilha check
 
-Oito portões num comando, na ordem que falha mais barato primeiro: `gen`, `islands` (só se o
-projeto tem `islands/tsconfig.json` ou um pacote; veja o [islands build](#trilha-islands-build)), `gofmt`, `vet`,
+Nove portões num comando, na ordem que falha mais barato primeiro: `gen`, `islands` (só se o
+projeto tem `islands/tsconfig.json` ou um pacote; veja o [islands build](#trilha-islands-build)), `wasm` (só
+se o projeto tem `wasm/`), `gofmt`, `vet`,
 `test`, `audit` (sem a varredura de vulnerabilidades, que precisa de rede), `openapi` (só se o
 projeto guarda o documento — o `openapi.json` da raiz e cada cópia dentro de `app/`, como a
 que [`mcp.FromRoutes`](/pt/referencia/mcp#a-sua-api-como-ferramentas) embute) e `i18n` (só se

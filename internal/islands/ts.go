@@ -25,17 +25,7 @@ func (r *Result) TypeScript() string {
 	b.WriteString("\n")
 
 	for _, o := range r.Objects {
-		writeDoc(&b, o.Doc, "")
-		b.WriteString("export interface " + o.Name + " {\n")
-		for _, p := range o.Props {
-			writeDoc(&b, p.Doc, "  ")
-			opt := ""
-			if p.Optional {
-				opt = "?"
-			}
-			b.WriteString("  " + tsKey(p.Name) + opt + ": " + p.Type + ";\n")
-		}
-		b.WriteString("}\n\n")
+		writeObject(&b, o)
 	}
 
 	b.WriteString("/** The props of each island, by the module path given to c.Island. */\n")
@@ -61,6 +51,20 @@ func (r *Result) TypeScript() string {
 	b.WriteString("}\n\n")
 	b.WriteString(runtime)
 	return b.String()
+}
+
+func writeObject(b *strings.Builder, o Object) {
+	writeDoc(b, o.Doc, "")
+	b.WriteString("export interface " + o.Name + " {\n")
+	for _, p := range o.Props {
+		writeDoc(b, p.Doc, "  ")
+		opt := ""
+		if p.Optional {
+			opt = "?"
+		}
+		b.WriteString("  " + tsKey(p.Name) + opt + ": " + p.Type + ";\n")
+	}
+	b.WriteString("}\n\n")
 }
 
 func writeDoc(b *strings.Builder, doc, indent string) {

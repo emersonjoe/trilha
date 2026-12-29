@@ -73,6 +73,7 @@ Usage:
   trilha client <openapi.json|URL> [--check]       generate the Go client of an API that already exists
   trilha vendor [<pkg@version>] [--check] [--from URL]  pin a JavaScript module in public/vendor
   trilha assets push <dir|s3://bucket/prefix> [--check]  send the .external folders of public/ to where a CDN reads
+  trilha wasm build|test  compile wasm/<name>/ for the browser, or run its tests on both sides
   trilha islands build [--check]                    compile islands/ into public/: tsc, or the build script of islands/package.json
   trilha version
   trilha <name> …                                   runs trilha-<name> from the PATH: trilha-spec (the protocol), trilha-runner
@@ -111,6 +112,7 @@ Uso:
   trilha client <openapi.json|URL> [--check]          gera o cliente Go de uma API que já existe
   trilha vendor [<pkg@versão>] [--check] [--from URL]  fixa um módulo JavaScript em public/vendor
   trilha assets push <pasta|s3://bucket/prefixo> [--check]  manda as pastas .external de public/ para onde uma CDN lê
+  trilha wasm build|test  compila wasm/<nome>/ para o navegador, ou roda os testes dele dos dois lados
   trilha islands build [--check]                    compila islands/ para public/: tsc, ou o script build do islands/package.json
   trilha version
   trilha <nome> …                                   roda trilha-<nome> do PATH: trilha-spec (o protocolo), trilha-runner
@@ -159,6 +161,16 @@ Idioma: TRILHA_LANG=en|pt (senão LC_ALL, LC_MESSAGES, LANG).
 	"no module line":       {"%s: `module` line not found", "%s: linha `module` não encontrada"},
 	"gen done":             {"✓ %s (%d routes)\n", "✓ %s (%d rotas)\n"},
 	"islands done":         {"✓ %s (%d islands)\n", "✓ %s (%d ilhas)\n"},
+	"wasm usage":           {"usage: trilha wasm build | trilha wasm test", "uso: trilha wasm build | trilha wasm test"},
+	"wasm none":            {"no Go package in wasm/<name>/", "nenhum pacote Go em wasm/<nome>/"},
+	"wasm no funcs":        {"%s exports no function a page can call\n%s", "%s não exporta nenhuma função que uma página possa chamar\n%s"},
+	"wasm build failed":    {"wasm/%s does not compile for the browser:\n%s", "wasm/%s não compila para o navegador:\n%s"},
+	"wasm no glue":         {"wasm_exec.js is not in %s: a toolchain downloaded by Go 1.22 or 1.23 comes without it; install that version, or use 1.24 or newer", "o wasm_exec.js não está em %s: a toolchain que o Go 1.22 ou 1.23 baixa vem sem ele; instale essa versão, ou use a 1.24 ou mais nova"},
+	"wasm no node":         {"node not found: the tests run compiled to WebAssembly under it", "node não encontrado: é nele que os testes compilados para WebAssembly rodam"},
+	"wasm test failed":     {"the two sides do not agree, or a test fails in both", "os dois lados não concordam, ou um teste falha nos dois"},
+	"wasm done":            {"✓ %s (%d KB, %d KB compressed)\n", "✓ %s (%d KB, %d KB comprimidos)\n"},
+	"wasm over budget":     {"%s: %d KB compressed, over the %d KB of its //trilha:wasm line", "%s: %d KB comprimidos, acima dos %d KB da linha //trilha:wasm"},
+	"fix wasm budget":      {"take out what pulls packages in (fmt, encoding/json, a struct in a signature), or raise maxGzipKB", "tire o que puxa pacotes (fmt, encoding/json, um struct numa assinatura), ou suba o maxGzipKB"},
 	"assets usage":         {"usage: trilha assets push <dir|s3://bucket/prefix[?region=…&endpoint=…]> [--check]", "uso: trilha assets push <pasta|s3://bucket/prefixo[?region=…&endpoint=…]> [--check]"},
 	"flag assets check":    {"compare the destination with the files here and send nothing", "compara o destino com os arquivos daqui e não manda nada"},
 	"assets root external": {"public/.external would leave the whole site out of the binary: mark a folder inside public/", "public/.external deixaria o site inteiro fora do binário: marque uma pasta dentro de public/"},

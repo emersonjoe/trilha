@@ -134,6 +134,7 @@ func runCheck(p *project, fix bool) report {
 	}{
 		{"gen", checkStepGen},
 		{"islands", checkStepIslands},
+		{"wasm", checkStepWasm},
 		{"gofmt", checkStepGofmt},
 		{"vet", checkStepVet},
 		{"test", checkStepTest},

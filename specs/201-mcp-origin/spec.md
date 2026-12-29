@@ -38,3 +38,9 @@ Segurança percebida: um site qualquer usa o navegador do visitante para chamar 
 - **SC-001** `Origin` alheia recebe 403 em toda revisão e nenhum `Mcp-Session-Id`.
 - **SC-002** Sem `Origin`, as respostas antigas continuam byte a byte iguais
   (`TestLegacyAnswersAreUnchanged`).
+
+## Evidências
+
+| Nível | Comando | Passaram | Falharam | Pularam |
+|---|---|---|---|---|
+| Unidade + integração + e2e da CLI + site | `go test -json ./...` (com subtestes) | 1733 | 0 | 2 |

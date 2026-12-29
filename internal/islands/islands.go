@@ -68,18 +68,7 @@ func Scan(root string) (*Result, error) {
 		}
 		return nil, err
 	}
-	s := &scanner{
-		root:    root,
-		fset:    token.NewFileSet(),
-		structs: map[string]*structDecl{},
-		byName:  map[string][]*structDecl{},
-		named:   map[string]ast.Expr{},
-		seen:    map[string]bool{},
-		imports: map[string]map[string]string{},
-		pkgName: map[string]string{},
-		noted:   map[string]bool{},
-		res:     &Result{},
-	}
+	s := newScanner(root)
 	files, err := goFiles(root)
 	if err != nil {
 		return nil, err
@@ -105,6 +94,21 @@ func Scan(root string) (*Result, error) {
 	sort.Slice(s.res.Islands, func(i, j int) bool { return s.res.Islands[i].Src < s.res.Islands[j].Src })
 	sort.Strings(s.res.Notes)
 	return s.res, nil
+}
+
+func newScanner(root string) *scanner {
+	return &scanner{
+		root:    root,
+		fset:    token.NewFileSet(),
+		structs: map[string]*structDecl{},
+		byName:  map[string][]*structDecl{},
+		named:   map[string]ast.Expr{},
+		seen:    map[string]bool{},
+		imports: map[string]map[string]string{},
+		pkgName: map[string]string{},
+		noted:   map[string]bool{},
+		res:     &Result{},
+	}
 }
 
 type fileInfo struct {

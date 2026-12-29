@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 
 	"github.com/emersonjoe/trilha/internal/dev"
@@ -42,7 +43,10 @@ func cmdDev(args []string) error {
 		Version: version,
 		Tools:   manual.Tools(version),
 		Generate: func() error {
-			_, err := generate(p)
+			if _, err := generate(p); err != nil {
+				return err
+			}
+			_, err := buildWasm(p.Root, filepath.Join(p.Root, filepath.FromSlash(wasmOut)))
 			return err
 		},
 	}
