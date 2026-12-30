@@ -117,6 +117,10 @@ new GLTFLoader(gerente).load(island.asset("/modelos/piramide.gltf"), (gltf) => c
 O [`c.Preload`](/pt/referencia/ctx#o-que-desce-primeiro) começa a baixar o `.gltf` junto com a página;
 leia lá o que o Safari faz com um arquivo grande.
 
+Um `.glb` com as texturas dentro é diferente: o carregador lê cada uma de um endereço `blob:`, que a
+política padrão recusa. Chame `c.AllowBlobImages()` na página, ou deixe as texturas em arquivos
+próprios, como acima, o que também deixa o navegador guardá-las.
+
 ## O que vigiar
 
 - **O código fora de `islands/`.** Com o projeto node em outro lugar, o script pode ser

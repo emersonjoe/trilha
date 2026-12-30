@@ -17,7 +17,7 @@ trilha routes
 trilha check [--json] [--fix]
 trilha ctx [--json] [--routes|--types|--all]
 trilha audit [--no-vuln]
-trilha ui [--force] [--css-only|--js-only]
+trilha ui [--force] [--css-only|--js-only] [arquivo ...]
 trilha ui describe [Nome] [--json]
 trilha ui patterns [nome] [--json]
 trilha agents [--force] [--lang en|pt]
@@ -278,7 +278,10 @@ campo e mensagens de erro seguem em inglês.
 
 Grava ou atualiza o kit de interface em `public/`: `ui.theme.css` (só criado; é o seu
 tema), `ui.css` e `ui.js` (atualizados; se editados localmente, só com `--force`).
-`--css-only` e `--js-only` limitam o que é tocado. `trilha new` roda o mesmo passo. Veja
+`--css-only` e `--js-only` limitam o que é tocado, e um nome toca só naquele arquivo:
+`trilha ui ui.island.js`. Rode depois de mudar a versão da Trilha: o `trilha check` reprova quando o
+`ui.island.js` de um app com ilhas é a cópia intacta de outra versão. Um arquivo sem o cabeçalho que o
+`trilha ui` grava conta como editado; `trilha ui --force ui.island.js` o troca. `trilha new` roda o mesmo passo. Veja
 [Interface com ui](/pt/aprender/interface-com-ui).
 
 ### trilha ui describe

@@ -3,6 +3,23 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); semantic
 versioning. This file is written in English only.
 
+## 0.181.2 — 2026-12-29
+
+The runtime of the islands follows the version of Trilha (spec 209).
+
+### Added
+
+- `trilha ui <file>` writes that file of the kit alone.
+
+### Fixed
+
+- `trilha check` and `trilha audit` fail when `public/ui.island.js` is an untouched copy of another version
+  than the one in `go.mod`, or does not know the `c.IslandAssets` a page uses. The island broke in the
+  browser after an upgrade that passed every gate. **After an upgrade, run `trilha ui`.**
+- The message of a kit file "modified locally" says that a missing header may be the reason, and how to
+  replace that file.
+- Cookbook: a `.glb` with its textures inside needs `c.AllowBlobImages()`.
+
 ## 0.181.1 — 2026-12-29
 
 Two gates of `trilha check` passed without checking (spec 208).

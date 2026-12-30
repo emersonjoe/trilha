@@ -17,7 +17,9 @@ import (
 	"strings"
 
 	"github.com/emersonjoe/trilha/internal/gen"
+	"github.com/emersonjoe/trilha/internal/scaffold"
 	"github.com/emersonjoe/trilha/internal/scan"
+	"github.com/emersonjoe/trilha/ui"
 )
 
 type check struct {
@@ -53,6 +55,32 @@ func cmdAudit(args []string) error {
 	}
 	fmt.Println(t("no critical"))
 	return nil
+}
+
+// libraryUI is a kit file as the version of Trilha in the project's go.mod has
+// it, which is the one its pages are written by; the CLI may be another. Nil
+// is a version whose files are not on this machine. Outside a module, it is the
+// CLI's.
+func libraryUI(p *project, name string) []byte {
+	const module = "github.com/emersonjoe/trilha"
+	if b, err := os.ReadFile(filepath.Join(p.Root, "vendor", filepath.FromSlash(module), "ui", "assets", name)); err == nil {
+		return b
+	}
+	cmd := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", module)
+	cmd.Dir = p.Root
+	out, err := cmd.Output() // stdout alone: a download is told on the other one
+	if err != nil {
+		return ui.Asset(name)
+	}
+	dir := strings.TrimSpace(string(out))
+	if dir == "" {
+		return nil
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "ui", "assets", name))
+	if err != nil {
+		return nil
+	}
+	return b
 }
 
 func runAudit(p *project, vuln bool) []check {
@@ -190,10 +218,26 @@ func runAudit(p *project, vuln bool) []check {
 	// A project that uses an island without it renders the fallback and nothing
 	// else, silently — which is the failure this check exists to name.
 	if strings.Contains(src, ".Island(") {
-		if _, err := os.Stat(filepath.Join(p.Root, "public", "ui.island.js")); err != nil {
+		cur, err := os.ReadFile(filepath.Join(p.Root, "public", "ui.island.js"))
+		if err != nil {
 			add("critical", t("island runtime missing"), t("island runtime missing hint"))
 		} else {
-			add("ok", t("island runtime ok"), "")
+			// And with the runtime of another version the island mounts and
+			// breaks when it asks for what that one did not have.
+			needs := strings.Contains(src, ".IslandAssets(") && !strings.Contains(string(cur), "data-trilha-assets")
+			want := libraryUI(p, "ui.island.js")
+			switch copy := scaffold.CompareUI(cur, want); {
+			case want == nil:
+				add("warn", t("island runtime unknown"), t("island runtime unknown hint"))
+			case copy == scaffold.UISame:
+				add("ok", t("island runtime ok"), "")
+			case copy == scaffold.UIOlder:
+				add("critical", t("island runtime old"), t("island runtime old hint"))
+			case needs:
+				add("critical", t("island runtime no assets"), t("island runtime own hint"))
+			default:
+				add("warn", t("island runtime own"), t("island runtime own hint"))
+			}
 		}
 	}
 

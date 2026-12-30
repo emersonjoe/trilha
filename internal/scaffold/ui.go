@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/emersonjoe/trilha/ui"
@@ -74,14 +75,44 @@ func digest(b []byte) string {
 func stamp(body []byte) []byte      { return cssStamp.apply(body) }
 func untouched(content []byte) bool { return cssStamp.untouched(content) }
 
+// StampUI is body as WriteUI writes it.
+func StampUI(body string) string { return string(stamp([]byte(body))) }
+
+// UICopy is what a kit file in a project is, next to the one it should be.
+type UICopy int
+
+const (
+	UISame  UICopy = iota // the same, with the header or without
+	UIOlder               // of another version, and nobody touched it: trilha ui replaces it
+	UIOwn                 // edited, or copied without the header: nobody can tell
+)
+
+// CompareUI tells which one cur is. Line endings do not count: git may change
+// them on the way to a Windows checkout.
+func CompareUI(cur, want []byte) UICopy {
+	cur = bytes.ReplaceAll(cur, []byte("\r\n"), []byte("\n"))
+	want = bytes.ReplaceAll(want, []byte("\r\n"), []byte("\n"))
+	switch {
+	case bytes.Equal(cur, want), bytes.Equal(cur, stamp(want)):
+		return UISame
+	case untouched(cur):
+		return UIOlder
+	}
+	return UIOwn
+}
+
 // WriteUI writes the kit into dir/public. ui.theme.css is only ever created
 // (it belongs to the project); ui.css and ui.js are refreshed when untouched
 // since the last write, and only with force when they were edited locally.
-func WriteUI(dir string, force, cssOnly, jsOnly bool) ([]UIResult, error) {
+// only names the files to touch; none is all of them.
+func WriteUI(dir string, force, cssOnly, jsOnly bool, only ...string) ([]UIResult, error) {
 	var out []UIResult
 	var modified bool
 	for _, name := range ui.Files {
 		if isJS := strings.HasSuffix(name, ".js"); (cssOnly && isJS) || (jsOnly && !isJS) {
+			continue
+		}
+		if len(only) > 0 && !slices.Contains(only, name) {
 			continue
 		}
 		dst := filepath.Join(dir, "public", name)

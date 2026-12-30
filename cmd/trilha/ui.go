@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/emersonjoe/trilha/internal/scaffold"
@@ -33,14 +34,26 @@ func cmdUI(args []string) error {
 	force := fs.Bool("force", false, t("flag force"))
 	cssOnly := fs.Bool("css-only", false, t("flag css-only"))
 	jsOnly := fs.Bool("js-only", false, t("flag js-only"))
-	if err := fs.Parse(args); err != nil {
+	// The names come out first, so that --force works on either side of them.
+	var names, flags []string
+	for _, a := range args {
+		if strings.HasPrefix(a, "-") {
+			flags = append(flags, a)
+		} else {
+			names = append(names, a)
+		}
+	}
+	if err := fs.Parse(flags); err != nil {
+		return err
+	}
+	if err := uiNames(names); err != nil {
 		return err
 	}
 	p, err := findProject()
 	if err != nil {
 		return err
 	}
-	res, err := scaffold.WriteUI(p.Root, *force, *cssOnly, *jsOnly)
+	res, err := scaffold.WriteUI(p.Root, *force, *cssOnly, *jsOnly, names...)
 	for _, r := range res {
 		fmt.Printf("  %-14s %s\n", r.File, uiAction(r.Action))
 	}
@@ -49,6 +62,16 @@ func cmdUI(args []string) error {
 		os.Exit(1)
 	}
 	return err
+}
+
+// uiNames refuses what is not a file of the kit.
+func uiNames(names []string) error {
+	for _, n := range names {
+		if !slices.Contains(frameworkui.Files, n) {
+			return usageError{fmt.Errorf(t("ui no file"), n, strings.Join(frameworkui.Files, ", "))}
+		}
+	}
+	return nil
 }
 
 func cmdUIComponents(args []string) error {

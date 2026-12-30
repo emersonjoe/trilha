@@ -17,7 +17,7 @@ trilha routes
 trilha check [--json] [--fix]
 trilha ctx [--json] [--routes|--types|--all]
 trilha audit [--no-vuln]
-trilha ui [--force] [--css-only|--js-only]
+trilha ui [--force] [--css-only|--js-only] [file ...]
 trilha ui describe [Name] [--json]
 trilha ui patterns [name] [--json]
 trilha agents [--force] [--lang en|pt]
@@ -279,7 +279,10 @@ and error messages stay in English.
 
 Writes or updates the UI kit in `public/`: `ui.theme.css` (only created; it is your theme),
 `ui.css` and `ui.js` (updated; if edited locally, only with `--force`). `--css-only` and
-`--js-only` limit what is touched. `trilha new` runs the same step. See
+`--js-only` limit what is touched, and a name touches that file alone: `trilha ui ui.island.js`. Run it
+after you change the version of Trilha: `trilha check` fails when the `ui.island.js` of an app with
+islands is an untouched copy of another version. A file without the header `trilha ui` writes counts as
+edited; `trilha ui --force ui.island.js` replaces it. `trilha new` runs the same step. See
 [UI kit](/learn/ui-kit).
 
 ### trilha ui describe
