@@ -3,6 +3,25 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); semantic
 versioning. This file is written in English only.
 
+## 0.181.1 — 2026-12-29
+
+Two gates of `trilha check` passed without checking (spec 208).
+
+### Security
+
+- With `TRILHA_CHECK_VULN=1`, the `vuln` gate fails when the scan did not happen: `govulncheck` missing,
+  without network, or broken. It answered `ok` or `skipped`. **A CI that sets the variable without
+  installing the tool goes red with this version**, and was never scanning.
+- The CI written by `trilha new` pins `govulncheck` 1.11.0: 1.1.4 crashes on Go 1.27.
+
+### Fixed
+
+- The `vuln` gate no longer fails on a vulnerability in code the project does not reach.
+- The `gen` gate covers `public/islands.d.ts`, and `trilha build`, `dev`, `export`, `add` and `generate`
+  write it together with `trilha_gen.go`.
+- The first `trilha gen` of a project with an island and no `public/` left `trilha_gen.go` out of date.
+- `trilha audit` without network says that the scan could not run, and not that it found something.
+
 ## 0.181.0 — 2026-12-29
 
 ### Added

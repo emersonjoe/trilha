@@ -804,7 +804,8 @@ O que é deduzido e as diretivas `openapi:` estão em [APIs](/pt/aprender/api#do
 
 ## trilha check
 
-Nove portões num comando, na ordem que falha mais barato primeiro: `gen`, `islands` (só se o
+Nove portões num comando, na ordem que falha mais barato primeiro: `gen` (o `trilha_gen.go` e o
+`public/islands.d.ts`), `islands` (só se o
 projeto tem `islands/tsconfig.json` ou um pacote; veja o [islands build](#trilha-islands-build)), `wasm` (só
 se o projeto tem `wasm/`), `gofmt`, `vet`,
 `test`, `audit` (sem a varredura de vulnerabilidades, que precisa de rede), `openapi` (só se o
@@ -826,7 +827,7 @@ quebrada não diz nada sobre o projeto — e os passos que não rodaram dizem is
 ```
 
 Todo problema vem com o arquivo, a linha e a frase que resolve. O `--fix` regrava o
-`trilha_gen.go` e a formatação antes de julgá-los, e aí o passo reporta `fixed`. O `--json`
+que é gerado e a formatação antes de julgá-los, e aí o passo reporta `fixed`. O `--json`
 escreve o relatório que uma ferramenta lê, com os mesmos campos:
 
 ```json
@@ -850,6 +851,11 @@ Sai com `1` quando algo falhou, então no CI é a linha única:
 ```yaml
 - run: trilha check
 ```
+
+A `TRILHA_CHECK_VULN=1` acrescenta um último portão, `vuln`, com o
+[govulncheck](https://pkg.go.dev/golang.org/x/vuln/cmd/govulncheck) do PATH. Ele reprova uma
+vulnerabilidade que o seu código alcança, e também quando a varredura não aconteceu: não instalado, sem
+acesso a `vuln.go.dev`, ou mais velho que o seu Go. Verde quer dizer que rodou.
 
 ## trilha i18n
 

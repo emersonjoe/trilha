@@ -23,7 +23,7 @@ import (
 	"github.com/emersonjoe/trilha/internal/scan"
 )
 
-const version = "0.181.0"
+const version = "0.181.1"
 
 // exeName gives a path the extension the system needs to execute it. `go build -o`
 // writes the literal name it is given, and on Windows exec.LookPath only accepts a
@@ -243,8 +243,20 @@ func render(p *project, pkg string) (*scan.Result, []byte, error) {
 	return res, src, nil
 }
 
-// generate scans and writes trilha_gen.go. Returns the scan result.
-func generate(p *project) (*scan.Result, error) { return generatePkg(p, "") }
+// generate scans and writes what the generator owns: trilha_gen.go and the
+// types of the islands. Returns the scan result.
+func generate(p *project) (*scan.Result, error) {
+	res, err := generatePkg(p, "")
+	if err != nil {
+		return nil, err
+	}
+	_, wrote, err := writeIslandTypes(p)
+	if err != nil || !wrote {
+		return res, err
+	}
+	// The types may have made public/, and trilha_gen.go embeds it.
+	return generatePkg(p, "")
+}
 
 func generatePkg(p *project, pkg string) (*scan.Result, error) {
 	res, src, err := render(p, pkg)
@@ -297,6 +309,9 @@ func cmdGen(args []string) error {
 	}
 	islandNotes(isl)
 	if wrote {
+		if _, err := generatePkg(p, pkg); err != nil { // see generate
+			return err
+		}
 		fmt.Printf(t("islands done"), islands.FileName, len(isl.Islands))
 	}
 	return nil

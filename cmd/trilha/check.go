@@ -14,6 +14,7 @@ import (
 
 	"github.com/emersonjoe/trilha/internal/checkerr"
 	"github.com/emersonjoe/trilha/internal/gen"
+	"github.com/emersonjoe/trilha/internal/islands"
 	"github.com/emersonjoe/trilha/internal/openapi"
 	"github.com/emersonjoe/trilha/internal/scan"
 )
@@ -220,21 +221,32 @@ func checkStepGen(p *project, fix bool) (string, []problem) {
 	_ = res
 	path := filepath.Join(p.Root, gen.FileName)
 	cur, err := os.ReadFile(path)
-	if err == nil && string(cur) == string(src) {
+	routes := err == nil && string(cur) == string(src)
+	types, typesErr := islandTypesFresh(p)
+	if typesErr != nil {
+		return statusFailed, []problem{{Tool: "gen", File: islands.FileName, Message: typesErr.Error(), Fix: t("fix gen")}}
+	}
+	if routes && types {
 		return statusOK, nil
 	}
 	if fix {
-		if err := os.WriteFile(path, src, 0o644); err != nil {
-			return statusFailed, []problem{{Tool: "gen", File: gen.FileName, Message: err.Error()}}
+		if _, err := generate(p); err != nil {
+			return statusFailed, []problem{{Tool: "gen", Message: err.Error()}}
 		}
 		return statusFixed, nil
 	}
-	msg := t("gen stale")
-	code := "E_GEN_STALE"
-	if err != nil {
-		msg = t("gen missing")
+	var probs []problem
+	if !routes {
+		msg := t("gen stale")
+		if err != nil {
+			msg = t("gen missing")
+		}
+		probs = append(probs, problem{Tool: "gen", Code: "E_GEN_STALE", File: gen.FileName, Message: msg, Fix: t("fix gen")})
 	}
-	return statusFailed, []problem{{Tool: "gen", Code: code, File: gen.FileName, Message: msg, Fix: t("fix gen")}}
+	if !types {
+		probs = append(probs, problem{Tool: "gen", Code: "E_GEN_STALE", File: islands.FileName, Message: fmt.Sprintf(t("islands stale"), islands.FileName), Fix: t("fix gen")})
+	}
+	return statusFailed, probs
 }
 
 // checkStepGofmt keeps the diff about the change and not about the spacing.
@@ -479,23 +491,34 @@ func firstLines(s string, n int) string {
 	return strings.Join(lines, "; ")
 }
 
-// checkStepVuln runs govulncheck, the one gate that needs the network's
-// cache, so it only runs when the project asks for it: TRILHA_CHECK_VULN=1.
-// Every finding carries the advisory's ID in the code — E_VULN_GO-2026-0123 —
-// because the upgrade is the fix and the ID is how the advisory is found.
+// checkStepVuln runs govulncheck, the one gate that needs the network, so it
+// only runs when the project asks for it: TRILHA_CHECK_VULN=1. Every finding
+// carries the advisory's ID in the code — E_VULN_GO-2026-0123 — because the
+// upgrade is the fix and the ID is how the advisory is found.
+//
+// Asked for, it has to have run: a tool that is missing, offline or broken
+// fails the gate, because "ok" would be read as "no vulnerabilities". The exit
+// code decides — 0 is clean, 3 is a finding in code the project reaches — and
+// not the text, which has no word for a scan that never happened.
 func checkStepVuln(p *project, _ bool) (string, []problem) {
-	if os.Getenv("TRILHA_CHECK_VULN") != "1" {
+	switch os.Getenv("TRILHA_CHECK_VULN") {
+	case "", "0", "false":
 		return statusSkipped, nil
 	}
-	out, err := tool(p.Root, "govulncheck", "-show", "verbose", "./...")
-	if err != nil && out == "" {
-		return statusSkipped, nil // not installed: the gate is opt-in, not required
-	}
-	probs := vulnProblems(out)
-	if len(probs) == 0 {
+	out, err := tool(p.Root, "govulncheck", "./...")
+	if err == nil {
 		return statusOK, nil
 	}
-	return statusFailed, probs
+	if errors.Is(err, exec.ErrNotFound) {
+		return statusFailed, []problem{{Tool: "vuln", Code: "E_VULN_SCAN", Message: t("vuln not installed"), Fix: t("fix vuln install")}}
+	}
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 3 {
+		if probs := vulnProblems(out); len(probs) > 0 {
+			return statusFailed, probs
+		}
+	}
+	return statusFailed, []problem{{Tool: "vuln", Code: "E_VULN_SCAN", Message: fmt.Sprintf(t("vuln did not run"), err, firstLines(out, 3)), Fix: t("fix vuln scan")}}
 }
 
 // vulnProblems reads govulncheck's text output: every "Vulnerability" block

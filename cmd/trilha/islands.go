@@ -47,19 +47,23 @@ func writeIslandTypes(p *project) (*islands.Result, bool, error) {
 	return res, true, os.WriteFile(out, src, 0o644)
 }
 
-// checkIslandTypes is the same comparison without writing, for the CI line.
-func checkIslandTypes(p *project) error {
+// islandTypesFresh is the same comparison without writing.
+func islandTypesFresh(p *project) (bool, error) {
 	_, src, err := islandTypes(p)
 	if err != nil {
-		return err
+		return false, err
 	}
-	out := filepath.Join(p.Root, islands.FileName)
-	old, readErr := os.ReadFile(out)
-	switch {
-	case src == nil && (readErr != nil || !ours(old)):
-		return nil
-	case src != nil && readErr == nil && string(old) == string(src):
-		return nil
+	old, readErr := os.ReadFile(filepath.Join(p.Root, islands.FileName))
+	if src == nil {
+		return readErr != nil || !ours(old), nil
+	}
+	return readErr == nil && string(old) == string(src), nil
+}
+
+// checkIslandTypes is that comparison for the CI line.
+func checkIslandTypes(p *project) error {
+	if fresh, err := islandTypesFresh(p); err != nil || fresh {
+		return err
 	}
 	fmt.Fprintln(os.Stderr, t("islands stale hint"))
 	return fmt.Errorf(t("islands stale"), islands.FileName)

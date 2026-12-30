@@ -398,7 +398,7 @@ func runAudit(p *project, vuln bool) []check {
 	if vuln {
 		if outb, err := runCmd(p.Root, "go", "run", "golang.org/x/vuln/cmd/govulncheck@latest", "./..."); err != nil {
 			txt := strings.TrimSpace(string(outb))
-			if strings.Contains(txt, "Vulnerability") || strings.Contains(txt, "vulnerabilit") {
+			if len(vulnProblems(txt)) > 0 { // offline, it says "fetching vulnerabilities" too
 				add("critical", t("vuln found"), lastLines(txt, 8))
 			} else {
 				add("warn", t("vuln failed"), t("vuln failed hint")+lastLines(txt, 2))

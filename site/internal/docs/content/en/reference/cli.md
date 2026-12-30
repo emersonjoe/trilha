@@ -808,7 +808,8 @@ What is deduced and the `openapi:` directives are in [APIs](/learn/api#the-opena
 
 ## trilha check
 
-Nine gates in one command, in the order that fails cheapest first: `gen`, `islands` (only
+Nine gates in one command, in the order that fails cheapest first: `gen` (`trilha_gen.go` and
+`public/islands.d.ts`), `islands` (only
 if the project has `islands/tsconfig.json` or a bundle; see [islands build](#trilha-islands-build)), `wasm` (only if the
 project has `wasm/`), `gofmt`, `vet`,
 `test`, `audit` (without the vulnerability scan, which needs the network), `openapi` (only
@@ -830,7 +831,7 @@ build says nothing about the project — and the steps that never ran say so:
 ```
 
 Every problem carries the file, the line and the sentence that resolves it. `--fix` rewrites
-`trilha_gen.go` and the formatting before judging them, and the step then reports `fixed`.
+the generated files and the formatting before judging them, and the step then reports `fixed`.
 `--json` writes the report a tool reads, with the same fields:
 
 ```json
@@ -854,6 +855,11 @@ Exit `1` when anything failed, so in CI it is the single line:
 ```yaml
 - run: trilha check
 ```
+
+`TRILHA_CHECK_VULN=1` adds a last gate, `vuln`, with the
+[govulncheck](https://pkg.go.dev/golang.org/x/vuln/cmd/govulncheck) of the PATH. It fails on a
+vulnerability your code reaches, and also when the scan did not happen: not installed, no access to
+`vuln.go.dev`, or older than your Go. A green check means that it ran.
 
 ## trilha i18n
 
